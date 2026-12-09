@@ -10,6 +10,7 @@ import '../core/config.dart';
 import '../core/theme.dart';
 import '../routes.dart';
 import '../services/auth_service.dart';
+import '../services/otp_autofill.dart';
 import '../state/session_provider.dart';
 import '../widgets/common.dart';
 
@@ -63,6 +64,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _phoneController.dispose();
     _otpController.dispose();
     _phoneFocus.dispose();
+    OtpAutofill.stop();
     super.dispose();
   }
 
@@ -134,11 +136,21 @@ class _LoginScreenState extends State<LoginScreen> {
         _otpController.clear();
       });
       _startTimer();
+      _autoRead();
     } catch (e) {
       if (mounted) showToast(context, describeError(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// OTP auto read (Android): the SMS code fills the box and verifies itself.
+  void _autoRead() {
+    OtpAutofill.listen((code) {
+      if (!mounted || !_otpSent || _busy) return;
+      _otpController.text = code;
+      _verifyOtp();
+    });
   }
 
   Future<void> _verifyOtp() async {
@@ -383,6 +395,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           TextButton.icon(
             onPressed: () {
+              OtpAutofill.stop();
               setState(() => _otpSent = false);
               _ticker?.cancel();
               Future<void>.delayed(
@@ -399,6 +412,7 @@ class _LoginScreenState extends State<LoginScreen> {
       TextField(
         controller: _otpController,
         keyboardType: TextInputType.number,
+        autofillHints: const [AutofillHints.oneTimeCode],
         inputFormatters: [
           FilteringTextInputFormatter.digitsOnly,
           LengthLimitingTextInputFormatter(6),

@@ -96,6 +96,8 @@ android {
 // 2.1.4 or newer — an older version fails the same AAR metadata check.
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // OTP auto read: SMS User Consent API (MainActivity.kt, lib/services/otp_autofill.dart).
+    implementation("com.google.android.gms:play-services-auth-api-phone:18.1.0")
 }
 
 kotlin {
