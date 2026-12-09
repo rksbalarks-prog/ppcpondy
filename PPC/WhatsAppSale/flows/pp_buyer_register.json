@@ -1,0 +1,663 @@
+{
+ "version": "7.3",
+ "screens": [
+  {
+   "id": "BUYER",
+   "title": "Buy a property",
+   "terminal": true,
+   "success": true,
+   "data": {},
+   "layout": {
+    "type": "SingleColumnLayout",
+    "children": [
+     {
+      "type": "TextHeading",
+      "text": "Find a property to buy"
+     },
+     {
+      "type": "TextBody",
+      "text": "Fill what you can — nothing is compulsory. We will call you with matching properties."
+     },
+     {
+      "type": "Form",
+      "name": "buyer",
+      "children": [
+       {
+        "type": "Dropdown",
+        "name": "budget",
+        "label": "Budget",
+        "required": false,
+        "data-source": [
+         {
+          "id": "below_10l",
+          "title": "Below ₹10 Lakh"
+         },
+         {
+          "id": "10l_20l",
+          "title": "₹10 - 20 Lakh"
+         },
+         {
+          "id": "20l_30l",
+          "title": "₹20 - 30 Lakh"
+         },
+         {
+          "id": "30l_50l",
+          "title": "₹30 - 50 Lakh"
+         },
+         {
+          "id": "50l_1cr",
+          "title": "₹50 Lakh - 1 Cr"
+         },
+         {
+          "id": "1cr_2cr",
+          "title": "₹1 - 2 Cr"
+         },
+         {
+          "id": "2cr_5cr",
+          "title": "₹2 - 5 Cr"
+         },
+         {
+          "id": "above_5cr",
+          "title": "Above ₹5 Cr"
+         }
+        ]
+       },
+       {
+        "type": "TextInput",
+        "name": "buyer_name",
+        "label": "Your name",
+        "input-type": "text",
+        "required": false
+       },
+       {
+        "type": "Dropdown",
+        "name": "property_mode",
+        "label": "Property mode",
+        "required": false,
+        "data-source": [
+         {
+          "id": "Residential",
+          "title": "Residential"
+         },
+         {
+          "id": "Commercial",
+          "title": "Commercial"
+         }
+        ]
+       },
+       {
+        "type": "Dropdown",
+        "name": "property_type",
+        "label": "Property type",
+        "required": false,
+        "data-source": [
+         {
+          "id": "House",
+          "title": "House"
+         },
+         {
+          "id": "Apartment",
+          "title": "Apartment"
+         },
+         {
+          "id": "Villa",
+          "title": "Villa"
+         },
+         {
+          "id": "Farm House",
+          "title": "Farm House"
+         },
+         {
+          "id": "Plot",
+          "title": "Plot"
+         },
+         {
+          "id": "Land",
+          "title": "Land"
+         },
+         {
+          "id": "Hotel",
+          "title": "Hotel"
+         },
+         {
+          "id": "Resorts",
+          "title": "Resorts"
+         },
+         {
+          "id": "Commercial Building",
+          "title": "Commercial Building"
+         },
+         {
+          "id": "Guest House",
+          "title": "Guest House"
+         },
+         {
+          "id": "Godown",
+          "title": "Godown"
+         },
+         {
+          "id": "Industrial Building",
+          "title": "Industrial Building"
+         },
+         {
+          "id": "Shed",
+          "title": "Shed"
+         },
+         {
+          "id": "Agricultural Land",
+          "title": "Agricultural Land"
+         },
+         {
+          "id": "Others",
+          "title": "Others"
+         },
+         {
+          "id": "Any",
+          "title": "Any"
+         }
+        ]
+       },
+       {
+        "type": "Dropdown",
+        "name": "bedrooms",
+        "label": "Bedrooms",
+        "required": false,
+        "data-source": [
+         {
+          "id": "No",
+          "title": "No"
+         },
+         {
+          "id": "1",
+          "title": "1"
+         },
+         {
+          "id": "2",
+          "title": "2"
+         },
+         {
+          "id": "3",
+          "title": "3"
+         },
+         {
+          "id": "4",
+          "title": "4"
+         },
+         {
+          "id": "5",
+          "title": "5"
+         },
+         {
+          "id": "6",
+          "title": "6"
+         },
+         {
+          "id": "7",
+          "title": "7"
+         },
+         {
+          "id": "8",
+          "title": "8"
+         },
+         {
+          "id": "9",
+          "title": "9"
+         },
+         {
+          "id": "10",
+          "title": "10"
+         },
+         {
+          "id": "11",
+          "title": "11"
+         },
+         {
+          "id": "12",
+          "title": "12"
+         },
+         {
+          "id": "13",
+          "title": "13"
+         },
+         {
+          "id": "14",
+          "title": "14"
+         },
+         {
+          "id": "15",
+          "title": "15"
+         },
+         {
+          "id": "16",
+          "title": "16"
+         },
+         {
+          "id": "17",
+          "title": "17"
+         },
+         {
+          "id": "18",
+          "title": "18"
+         },
+         {
+          "id": "19",
+          "title": "19"
+         },
+         {
+          "id": "20",
+          "title": "20"
+         },
+         {
+          "id": "21",
+          "title": "21"
+         },
+         {
+          "id": "22",
+          "title": "22"
+         },
+         {
+          "id": "23",
+          "title": "23"
+         },
+         {
+          "id": "24",
+          "title": "24"
+         },
+         {
+          "id": "25",
+          "title": "25"
+         },
+         {
+          "id": "Any",
+          "title": "Any"
+         }
+        ]
+       },
+       {
+        "type": "Dropdown",
+        "name": "state",
+        "label": "State",
+        "required": false,
+        "data-source": [
+         {
+          "id": "Puducherry",
+          "title": "Puducherry"
+         },
+         {
+          "id": "Andhra Pradesh",
+          "title": "Andhra Pradesh"
+         },
+         {
+          "id": "Arunachal Pradesh",
+          "title": "Arunachal Pradesh"
+         },
+         {
+          "id": "Assam",
+          "title": "Assam"
+         },
+         {
+          "id": "Bihar",
+          "title": "Bihar"
+         },
+         {
+          "id": "Chhattisgarh",
+          "title": "Chhattisgarh"
+         },
+         {
+          "id": "Goa",
+          "title": "Goa"
+         },
+         {
+          "id": "Gujarat",
+          "title": "Gujarat"
+         },
+         {
+          "id": "Haryana",
+          "title": "Haryana"
+         },
+         {
+          "id": "Himachal Pradesh",
+          "title": "Himachal Pradesh"
+         },
+         {
+          "id": "Jharkhand",
+          "title": "Jharkhand"
+         },
+         {
+          "id": "Karnataka",
+          "title": "Karnataka"
+         },
+         {
+          "id": "Kerala",
+          "title": "Kerala"
+         },
+         {
+          "id": "Madhya Pradesh",
+          "title": "Madhya Pradesh"
+         },
+         {
+          "id": "Maharashtra",
+          "title": "Maharashtra"
+         },
+         {
+          "id": "Manipur",
+          "title": "Manipur"
+         },
+         {
+          "id": "Meghalaya",
+          "title": "Meghalaya"
+         },
+         {
+          "id": "Mizoram",
+          "title": "Mizoram"
+         },
+         {
+          "id": "Nagaland",
+          "title": "Nagaland"
+         },
+         {
+          "id": "Odisha",
+          "title": "Odisha"
+         },
+         {
+          "id": "Punjab",
+          "title": "Punjab"
+         },
+         {
+          "id": "Rajasthan",
+          "title": "Rajasthan"
+         },
+         {
+          "id": "Sikkim",
+          "title": "Sikkim"
+         },
+         {
+          "id": "Tamil Nadu",
+          "title": "Tamil Nadu"
+         },
+         {
+          "id": "Telangana",
+          "title": "Telangana"
+         },
+         {
+          "id": "Tripura",
+          "title": "Tripura"
+         },
+         {
+          "id": "Uttar Pradesh",
+          "title": "Uttar Pradesh"
+         },
+         {
+          "id": "Uttarakhand",
+          "title": "Uttarakhand"
+         },
+         {
+          "id": "West Bengal",
+          "title": "West Bengal"
+         },
+         {
+          "id": "Andaman and Nicobar Islands",
+          "title": "Andaman and Nicobar Islands"
+         },
+         {
+          "id": "Chandigarh",
+          "title": "Chandigarh"
+         },
+         {
+          "id": "Dadra and Nagar Haveli and Daman and Diu",
+          "title": "Dadra and Nagar Haveli and Da…"
+         },
+         {
+          "id": "Delhi",
+          "title": "Delhi"
+         },
+         {
+          "id": "Jammu and Kashmir",
+          "title": "Jammu and Kashmir"
+         },
+         {
+          "id": "Ladakh",
+          "title": "Ladakh"
+         },
+         {
+          "id": "Lakshadweep",
+          "title": "Lakshadweep"
+         }
+        ]
+       },
+       {
+        "type": "Dropdown",
+        "name": "area",
+        "label": "Preferred area",
+        "required": false,
+        "data-source": [
+         {
+          "id": "Pondicherry GPO",
+          "title": "Pondicherry GPO"
+         },
+         {
+          "id": "Marine Street",
+          "title": "Marine Street"
+         },
+         {
+          "id": "Bharathi Salai",
+          "title": "Bharathi Salai"
+         },
+         {
+          "id": "NSC Bose Salai",
+          "title": "NSC Bose Salai"
+         },
+         {
+          "id": "Subbiah Salai",
+          "title": "Subbiah Salai"
+         },
+         {
+          "id": "White Town",
+          "title": "White Town"
+         },
+         {
+          "id": "Pondicherry Bazaar",
+          "title": "Pondicherry Bazaar"
+         },
+         {
+          "id": "Pillaiyar Koil Street",
+          "title": "Pillaiyar Koil Street"
+         },
+         {
+          "id": "Muthialpet",
+          "title": "Muthialpet"
+         },
+         {
+          "id": "Saram",
+          "title": "Saram"
+         },
+         {
+          "id": "Karuvadikuppam",
+          "title": "Karuvadikuppam"
+         },
+         {
+          "id": "Vambakeerapalayam",
+          "title": "Vambakeerapalayam"
+         },
+         {
+          "id": "Mudaliarpet",
+          "title": "Mudaliarpet"
+         },
+         {
+          "id": "Kumaran Nagar",
+          "title": "Kumaran Nagar"
+         },
+         {
+          "id": "Reddiarpalayam",
+          "title": "Reddiarpalayam"
+         },
+         {
+          "id": "Indira Nagar",
+          "title": "Indira Nagar"
+         },
+         {
+          "id": "Anna Nagar",
+          "title": "Anna Nagar"
+         },
+         {
+          "id": "Pakkamudayanpet",
+          "title": "Pakkamudayanpet"
+         },
+         {
+          "id": "Murungapakkam",
+          "title": "Murungapakkam"
+         },
+         {
+          "id": "Ariyankuppam",
+          "title": "Ariyankuppam"
+         },
+         {
+          "id": "Aryankuppam",
+          "title": "Aryankuppam"
+         },
+         {
+          "id": "Veerampattinam",
+          "title": "Veerampattinam"
+         },
+         {
+          "id": "Rangapillai Thottam",
+          "title": "Rangapillai Thottam"
+         },
+         {
+          "id": "Mettupalayam",
+          "title": "Mettupalayam"
+         },
+         {
+          "id": "Karikalampakkam",
+          "title": "Karikalampakkam"
+         },
+         {
+          "id": "Thavalakuppam",
+          "title": "Thavalakuppam"
+         },
+         {
+          "id": "Lawspet",
+          "title": "Lawspet"
+         },
+         {
+          "id": "Solai Nagar",
+          "title": "Solai Nagar"
+         },
+         {
+          "id": "Pillaiyarkuppam",
+          "title": "Pillaiyarkuppam"
+         },
+         {
+          "id": "Mahatma Gandhi Salai",
+          "title": "Mahatma Gandhi Salai"
+         },
+         {
+          "id": "Vaithikuppam",
+          "title": "Vaithikuppam"
+         },
+         {
+          "id": "Periyar Nagar",
+          "title": "Periyar Nagar"
+         },
+         {
+          "id": "Kalapet",
+          "title": "Kalapet"
+         },
+         {
+          "id": "Chinnakalapet",
+          "title": "Chinnakalapet"
+         },
+         {
+          "id": "Pondicherry University",
+          "title": "Pondicherry University"
+         },
+         {
+          "id": "Pillaichavady",
+          "title": "Pillaichavady"
+         },
+         {
+          "id": "Embalam",
+          "title": "Embalam"
+         },
+         {
+          "id": "Bahour",
+          "title": "Bahour"
+         },
+         {
+          "id": "Kirumampakkam",
+          "title": "Kirumampakkam"
+         },
+         {
+          "id": "Thiruvandarkoil",
+          "title": "Thiruvandarkoil"
+         },
+         {
+          "id": "Madagadipet",
+          "title": "Madagadipet"
+         },
+         {
+          "id": "Villianur",
+          "title": "Villianur"
+         },
+         {
+          "id": "Sundararaja Nagar",
+          "title": "Sundararaja Nagar"
+         },
+         {
+          "id": "Sedarapet",
+          "title": "Sedarapet"
+         },
+         {
+          "id": "Manapet",
+          "title": "Manapet"
+         },
+         {
+          "id": "Maducarai",
+          "title": "Maducarai"
+         },
+         {
+          "id": "Mannadipet",
+          "title": "Mannadipet"
+         },
+         {
+          "id": "Suthukeny",
+          "title": "Suthukeny"
+         },
+         {
+          "id": "Any",
+          "title": "Any"
+         }
+        ]
+       },
+       {
+        "type": "TextInput",
+        "name": "pin_code",
+        "label": "Pin code",
+        "input-type": "number",
+        "required": false,
+        "helper-text": "Only if your area is not in the list"
+       },
+       {
+        "type": "Footer",
+        "label": "Submit",
+        "on-click-action": {
+         "name": "complete",
+         "payload": {
+          "budget": "${form.budget}",
+          "buyer_name": "${form.buyer_name}",
+          "property_mode": "${form.property_mode}",
+          "property_type": "${form.property_type}",
+          "bedrooms": "${form.bedrooms}",
+          "state": "${form.state}",
+          "area": "${form.area}",
+          "pin_code": "${form.pin_code}"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

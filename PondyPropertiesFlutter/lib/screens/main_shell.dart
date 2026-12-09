@@ -129,6 +129,13 @@ class _MainShellState extends State<MainShell> {
     await Session.setBool(Session.kFreshLogin, false);
     await Session.setString('userRole', role ?? 'Visitor');
     if (!mounted) return;
+    if (role == 'Seller' || role == 'Buyer') {
+      // Admin remark + WhatsApp follow-up for that one flow (not awaited).
+      AuthService.selectRole(context.read<SessionProvider>().phoneNumber, role!);
+    } else if (role == null) {
+      // Closed without choosing: WhatsApp with both Seller + Buyer buttons.
+      AuthService.skipRole(context.read<SessionProvider>().phoneNumber);
+    }
 
     switch (role) {
       case 'Seller':

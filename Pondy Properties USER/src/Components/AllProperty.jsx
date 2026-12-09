@@ -1398,6 +1398,16 @@ const handleNearbyPincodeClick = (nearbyPincode, areas) => {
     localStorage.removeItem('freshLogin');
     setShowRolePopup(false);
 
+    // Seller / Buyer -> backend: saves the choice, sets the admin Login Report
+    // remark and the WhatsApp bot sends the matching template (2 Dec 2026).
+    // Fire-and-forget: never holds up the page.
+    if (role === 'Seller' || role === 'Buyer') {
+      const p = String(phoneNumber || storedPhoneNumber || localStorage.getItem('phoneNumber') || '').replace(/\D+/g, '').slice(-10);
+      if (p.length === 10) {
+        axios.post(`${process.env.REACT_APP_API_URL}/user/select-role`, { phoneNumber: p, role: role.toLowerCase() }).catch(() => {});
+      }
+    }
+
     // Show appropriate content based on selected role - staying in same frame
     if (role === 'Seller') {
       // Show add property form for sellers within the same mobile frame
@@ -1427,6 +1437,15 @@ const handleNearbyPincodeClick = (nearbyPincode, areas) => {
     // Can close without selecting, stays on properties page
     localStorage.removeItem('freshLogin');
     setShowRolePopup(false);
+
+    // Closed without choosing -> the WhatsApp bot sends ONE message with both
+    // Seller and Buyer buttons (owner, 9 Dec 2026). Fire-and-forget.
+    {
+      const p = String(phoneNumber || storedPhoneNumber || localStorage.getItem('phoneNumber') || '').replace(/\D+/g, '').slice(-10);
+      if (p.length === 10) {
+        axios.post(`${process.env.REACT_APP_API_URL}/user/role-skip`, { phoneNumber: p }).catch(() => {});
+      }
+    }
     
     // Keep showing AllProperty page if setActiveContent callback is available
     if (setActiveContent) {

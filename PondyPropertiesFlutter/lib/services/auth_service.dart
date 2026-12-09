@@ -103,6 +103,27 @@ class AuthService {
     } catch (_) {}
   }
 
+  /// The after-login "Seller / Buyer" choice -> backend (WhatsAppSale
+  /// /user/select-role): saves it, sets the admin Login Report remark and the
+  /// WhatsApp bot sends the matching template (2 Dec 2026). Fire-and-forget.
+  static Future<void> selectRole(String? phone, String role) async {
+    final r = role.toLowerCase();
+    if (phone == null || phone.isEmpty || (r != 'seller' && r != 'buyer')) return;
+    try {
+      await _api.post('/user/select-role', data: {'phoneNumber': phone, 'role': r});
+    } catch (_) {}
+  }
+
+  /// The "What brings you here?" pop-up was closed without a choice (Skip /
+  /// tap outside): the WhatsApp bot sends ONE message with both Seller and
+  /// Buyer buttons (owner, 9 Dec 2026; nothing if a role is already saved).
+  static Future<void> skipRole(String? phone) async {
+    if (phone == null || phone.isEmpty) return;
+    try {
+      await _api.post('/user/role-skip', data: {'phoneNumber': phone});
+    } catch (_) {}
+  }
+
   // ── WhatsApp message templates (verbatim from Login.jsx / Navbar.jsx) ────
 
   static String otpMessage(String otp) => '''Hi there, 👋
