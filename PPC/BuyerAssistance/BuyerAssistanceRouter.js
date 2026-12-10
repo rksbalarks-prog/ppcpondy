@@ -4041,6 +4041,43 @@ router.get("/manually-expired-buyerAssistance", async (req, res) => {
 
 
 
+// PP Flutter app (Play builds up to 1.0.0+38) posts Send Interest here with
+// { ba_id, phoneNumber } (ba_id = the BA number); only GET existed, so the app
+// got a 404. Same effect as the website's PUT /update-status-buyer-assistance/:id
+// but ADDS the phone to the interested list instead of replacing it.
+// Accepts a Mongo _id too. Added 10 Dec 2026.
+router.post("/buyer-assistance-interests", async (req, res) => {
+  try {
+    const b = req.body || {};
+    const ref = String(b.ba_id || b.buyerAssistanceId || b.id || "").trim();
+    const phone = String(b.phoneNumber || b.userPhoneNumber || "").replace(/\D/g, "").slice(-10);
+    if (!ref || !phone) {
+      return res.status(400).json({ message: "Phone number and requirement id are required" });
+    }
+    if (phone.length !== 10) {
+      return res.status(400).json({ message: "Invalid phone number" });
+    }
+    let filter;
+    if (/^\d+$/.test(ref)) filter = { ba_id: Number(ref) };
+    else if (/^[a-f0-9]{24}$/i.test(ref)) filter = { _id: ref };
+    else return res.status(400).json({ message: "Invalid requirement id" });
+    const updatedAssistance = await BuyerAssistance.findOneAndUpdate(
+      filter,
+      {
+        ba_status: "buyer-assistance-interest",
+        $addToSet: { interestedUserPhone: phone },
+      },
+      { new: true }
+    );
+    if (!updatedAssistance) {
+      return res.status(404).json({ message: "Buyer Assistance not found" });
+    }
+    res.status(200).json({ message: "Interest sent successfully!", data: updatedAssistance });
+  } catch (error) {
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+});
+
 module.exports = router;
 
 

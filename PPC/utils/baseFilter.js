@@ -18,6 +18,8 @@
  * by every endpoint that does not send a base.
  */
 
+const { isChennaiEnabled } = require('./cityConfig');
+
 const VALID_BASES = ['PY', 'CH'];
 
 /**
@@ -40,6 +42,8 @@ function normalizeBase(value) {
  * @returns {object} a filter fragment ({} when no restriction applies)
  */
 function baseFilter(value) {
+  // Chennai switched OFF in admin City Settings: no city split, one list.
+  if (!isChennaiEnabled()) return {};
   const base = normalizeBase(value);
   if (base === 'CH') return { base: 'CH' };
   if (base === 'PY') return { base: { $in: ['PY', null] } }; // null also matches missing field

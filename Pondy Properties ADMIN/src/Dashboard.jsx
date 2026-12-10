@@ -92,6 +92,7 @@ import PricingInfo from "./PricingInfo";
 import PricingInfoDetail from "./PricingInfoDetail";
 import BuyerBudgetDetail from "./BuyerBudgetDetail";
 import Profile from "./Profile";
+import CitySettings from './CitySettings';
 import PucBanner from "./PucBanner";
 import PucCar from "./PucCar";
 import PucNumber from "./PucNumber";
@@ -300,6 +301,7 @@ const routes = [
   { path: "/pending-car", element: <PendingCar /> },
   { path: "/photo-request", element: <PhotoRequest /> },
   { path: "/profile", element: <Profile /> },
+  { path: "/city-settings",       element: <CitySettings /> },
   { path: "/puc-banner", element: <PucBanner /> },
   { path: "/puc-car", element: <PucCar /> },
   { path: "/puc-number", element: <PucNumber /> },

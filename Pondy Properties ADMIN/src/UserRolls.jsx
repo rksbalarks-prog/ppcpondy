@@ -212,6 +212,7 @@ const ALL_FILES = [
   { key: "Limits", label: "Limits", section: "Settings" },
   { key: "Admin Views Table", label: "Admin Views Table", section: "Settings" },
   { key: "Profile", label: "Profile", section: "Settings" },
+  { key: "City Settings", label: "City Settings (Chennai on/off)", section: "Settings" },
 ];
 
 const SECTION_COLORS = {

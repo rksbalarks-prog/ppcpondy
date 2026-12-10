@@ -36,6 +36,9 @@ class SessionProvider extends ChangeNotifier {
   Future<void> bootstrap() async {
     await Session.init();
     _activeBase = await CityBase.load();
+    // Admin City Settings: Chennai switched off -> back to Pondicherry.
+    CityBase.chennaiEnabled.addListener(_onCityConfig);
+    unawaited(CityBase.refreshConfig());
     final stored = Session.getString(Session.kPhoneNumber);
     if (stored != null && Fmt.plainPhone(stored).length == 10) {
       _phoneNumber = stored;
@@ -70,6 +73,11 @@ class SessionProvider extends ChangeNotifier {
       // Same non-blocking WhatsApp notice the web Navbar sends.
       unawaited(AuthService.sendWhatsApp(previous, AuthService.logoutMessage));
     }
+  }
+
+  void _onCityConfig() {
+    _activeBase = CityBase.active;
+    notifyListeners();
   }
 
   Future<void> switchCity(String base) async {

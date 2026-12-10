@@ -56,6 +56,20 @@ class _LoginScreenState extends State<LoginScreen> {
     if (widget.forcedCity != null) {
       CityBase.setActive(CityBase.fromCitySlug(widget.forcedCity!));
     }
+    CityBase.chennaiEnabled.addListener(_onCityConfig);
+  }
+
+  /// Admin City Settings: Chennai switched off -> no city step, Pondicherry.
+  bool get _showCityStep =>
+      widget.forcedCity == null && CityBase.chennaiEnabled.value;
+
+  void _onCityConfig() {
+    if (!mounted) return;
+    setState(() {
+      if (!CityBase.chennaiEnabled.value && widget.forcedCity == null) {
+        _selectedCity = 'pondicherry';
+      }
+    });
   }
 
   @override
@@ -64,6 +78,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _phoneController.dispose();
     _otpController.dispose();
     _phoneFocus.dispose();
+    CityBase.chennaiEnabled.removeListener(_onCityConfig);
     OtpAutofill.stop();
     super.dispose();
   }
@@ -210,7 +225,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final cityLabel = widget.forcedCity == null
-        ? 'Pondicherry & Chennai'
+        ? (CityBase.chennaiEnabled.value ? 'Pondicherry & Chennai' : 'Pondicherry')
         : CityBase.cityName(CityBase.fromCitySlug(widget.forcedCity!));
 
     return Scaffold(
@@ -294,7 +309,7 @@ class _LoginScreenState extends State<LoginScreen> {
   // ── step 1 + 2 + phone entry ───────────────────────────────────────────
   List<Widget> _phoneStep() {
     return [
-      if (widget.forcedCity == null) ...[
+      if (_showCityStep) ...[
         _stepLabel('1', 'Choose your city', done: true),
         const SizedBox(height: 8),
         Row(
@@ -306,7 +321,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         const SizedBox(height: 22),
       ],
-      _stepLabel(widget.forcedCity == null ? '2' : '1', 'What do you need?'),
+      _stepLabel(_showCityStep ? '2' : '1', 'What do you need?'),
       const SizedBox(height: 8),
       Row(
         children: [

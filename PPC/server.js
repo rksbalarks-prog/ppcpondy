@@ -447,6 +447,7 @@ app.use('/PPC', WhatsAppActivityRouter);
 app.use('/PPC', WhatsAppBotRouter); // WhatsApp Buyer / Seller forms bot: /wa-bot/*
 app.use('/PPC', WhatsAppTemplatesRouter); // WhatsApp templates (Meta-approved): /wa-templates/*
 app.use('/PPC', smartGrowth); // SmartGrowth WhatsApp panel: /sg/* (Chats, Send, Templates, Action Messages, ...)
+app.use('/PPC', require('./PlatformConfig/PlatformConfigRouter').router); // City Settings: /platform-config (Chennai on/off, 10 Dec 2026)
 app.use('/PPC', BuyerAssistanceRouter);
 app.use('/PPC', PhotoRequestRouter);
 app.use('/PPC', ProfileRouter);

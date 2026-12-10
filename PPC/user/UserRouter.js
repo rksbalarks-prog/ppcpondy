@@ -274,16 +274,23 @@ router.delete('/user/direct-verify', async (req, res) => {
 
   try {
     const phoneDigits = phone.replace(/\D/g, '').slice(-10);
-    const user = await UserLogin.findOne({ phone: phoneDigits });
-    if (!user) return res.status(404).json({ message: 'User not found.' });
+    // A phone has many UserLogin records (one per login) and can be
+    // direct-verified on more than one of them: unverify EVERY verified copy,
+    // not just the first record found (that left the number in the list).
+    // Same fix as Rent Pondy (10 Dec 2026).
+    const now = new Date();
+    const result = await UserLogin.updateMany(
+      { phone: phoneDigits, directVerified: true },
+      { $set: {
+          directVerified: false,
+          otpStatus: 'unverified',
+          deletedDate: now,
+          unverifiedBy: adminName || null,
+        } }
+    );
+    if (!result.modifiedCount) return res.status(404).json({ message: 'User not found.' });
 
-    user.directVerified = false;
-    user.otpStatus = 'unverified';
-    user.deletedDate = new Date();
-    user.unverifiedBy = adminName || null;
-    await user.save();
-
-    res.status(200).json({ message: 'User unmarked as directly verified', deletedDate: user.deletedDate, user });
+    res.status(200).json({ message: 'User unmarked as directly verified', deletedDate: now, count: result.modifiedCount });
   } catch (error) {
     res.status(500).json({ message: 'Error updating user', error: error.message });
   }

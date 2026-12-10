@@ -273,7 +273,11 @@ class _MainShellState extends State<MainShell> {
         drawer: const AppDrawer(),
         body: Column(
           children: [
-            _citySwitcher(session),
+            // Chennai switched off in admin City Settings: no switch, only
+            // the status-bar band so the strip below stays clear of it.
+            CityBase.chennaiEnabled.value
+                ? _citySwitcher(session)
+                : _statusBand(),
             const AppNavbar(),
             CategoryBar(
               items: _categories,
@@ -296,6 +300,11 @@ class _MainShellState extends State<MainShell> {
       ),
     );
   }
+
+  Widget _statusBand() => const ColoredBox(
+        color: AppColors.indigo,
+        child: SafeArea(bottom: false, child: SizedBox(width: double.infinity)),
+      );
 
   /// The purple Pondicherry/Chennai pill bar at the very top (MoblieViews.jsx).
   Widget _citySwitcher(SessionProvider session) {

@@ -822,7 +822,7 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
           )}
 
           {/* ── SETTINGS ── */}
-          {sectionVisible(["User Roles", "Admin OTP Number", "Limits", "Admin Views Table", "Profile"]) && (
+          {sectionVisible(["User Roles", "Admin OTP Number", "Limits", "Admin Views Table", "Profile", "City Settings"]) && (
             <>
               <li className="p-3 mt-2 text-white" onClick={() => toggleSection("Settings")}
                 style={{ borderRadius: "5px", background: "#8BC34A", cursor: "pointer" }}>
@@ -846,6 +846,7 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
                 {can("Limits") && (<li className="p-0 mt-2"><NavLink to="/dashboard/limits" onClick={toggleSidebar} className={({ isActive }) => isActive ? "active-link rounded" : ""}><RiLayoutFill size={20} /> Limits</NavLink></li>)}
                 {can("Admin Views Table") && (<li className="p-0 mt-2"><NavLink to="/dashboard/admin-views" onClick={toggleSidebar} className={({ isActive }) => isActive ? "active-link rounded" : ""}><FaEye size={20} /> Admin Views Table</NavLink></li>)}
                 {can("Profile") && (<li className="p-0 mt-2"><NavLink to="/dashboard/profile" onClick={toggleSidebar} className={({ isActive }) => isActive ? "active-link rounded" : ""}><RiAccountCircleFill size={20} /> Profile</NavLink></li>)}
+                {can("City Settings") && (<li className="p-0 mt-2"><NavLink to="/dashboard/city-settings" onClick={toggleSidebar} className={({ isActive }) => isActive ? "active-link rounded" : ""}><RiSettings5Fill size={20} /> City Settings (Chennai on/off)</NavLink></li>)}
               </ul>
             </>
           )}

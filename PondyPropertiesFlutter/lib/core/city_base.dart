@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'api_client.dart';
 
 /// City-base ('PY' = Pondicherry, 'CH' = Chennai) helpers.
 ///
@@ -18,6 +21,13 @@ class CityBase {
 
   static String get active => _active;
 
+  /// Admin "City Settings" (10 Dec 2026, same as Rent Pondy): false = the
+  /// Chennai section is switched off - no Pondicherry/Chennai switch, no city
+  /// step on login, everything as Pondicherry (the server then stops splitting
+  /// lists by city anyway). Last answer kept in prefs; refreshed on start.
+  static final ValueNotifier<bool> chennaiEnabled = ValueNotifier<bool>(true);
+  static const String _chennaiKey = 'chennaiEnabled';
+
   static String cityName(String base) =>
       base == 'CH' ? 'Chennai' : 'Pondicherry';
 
@@ -31,14 +41,34 @@ class CityBase {
   /// Load the persisted base at app startup (call before the first request).
   static Future<String> load() async {
     final prefs = await SharedPreferences.getInstance();
-    _active = prefs.getString(_storageKey) == 'CH' ? 'CH' : 'PY';
+    chennaiEnabled.value = prefs.getBool(_chennaiKey) ?? true;
+    _active = prefs.getString(_storageKey) == 'CH' && chennaiEnabled.value
+        ? 'CH'
+        : 'PY';
     return _active;
   }
 
   /// Persist the active base. Anything other than 'CH' is treated as 'PY'.
   static Future<void> setActive(String base) async {
-    _active = base == 'CH' ? 'CH' : 'PY';
+    _active = base == 'CH' && chennaiEnabled.value ? 'CH' : 'PY';
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_storageKey, _active);
+  }
+
+  /// GET /platform-config: is the Chennai section switched on? Offline or an
+  /// older server: keep the last answer.
+  static Future<void> refreshConfig() async {
+    try {
+      final body = await ApiClient.instance.get('/platform-config');
+      final v = body is Map ? body['chennaiEnabled'] : null;
+      if (v is! bool) return;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_chennaiKey, v);
+      if (!v && _active == 'CH') {
+        _active = 'PY';
+        await prefs.setString(_storageKey, 'PY');
+      }
+      chennaiEnabled.value = v;
+    } catch (_) {}
   }
 }
