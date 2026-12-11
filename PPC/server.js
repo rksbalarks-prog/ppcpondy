@@ -356,6 +356,92 @@ app.post('/PPC/verify-otp', async (req, res) => {
 
 
 
+// ===== FIREBASE LOGIN for numbers outside India (owner, 11 Dec 2026) =====
+// The Pondy Property app sends Indian numbers through the OTP above, unchanged.
+// A number from any other country gets a Firebase Phone Auth SMS in the app;
+// the app posts the Firebase ID token here. We check the token (project
+// ppcpondy-9e33d, the app's own), require the exact +country number, refuse a
+// number already held under another country, and log it in. No Pondy Pass:
+// the shared login across the Pondy apps is India-only.
+const PP_FIREBASE_PROJECT = 'ppcpondy-9e33d';
+function ppFirebaseAuth() {
+  const fbAdmin = require('firebase-admin');
+  const name = 'verify-' + PP_FIREBASE_PROJECT;
+  const fbApp = fbAdmin.apps.find((x) => x && x.name === name)
+    || fbAdmin.initializeApp({ projectId: PP_FIREBASE_PROJECT }, name);
+  return fbApp.auth();
+}
+app.post('/PPC/user/firebase-login', async (req, res) => {
+  const { idToken, phoneNumber, countryCode, loginMode = 'app', version } = req.body || {};
+  if (!idToken || !phoneNumber || !countryCode) {
+    return res.status(400).json({ error: 'idToken, phoneNumber and countryCode are required' });
+  }
+  try {
+    const decoded = await ppFirebaseAuth().verifyIdToken(idToken);
+    const ccDigits = String(countryCode).replace(/\D/g, '');
+    if (!ccDigits || ccDigits === '91') {
+      return res.status(400).json({ error: 'Indian numbers log in with the OTP' });
+    }
+    const nationalDigits = String(phoneNumber).replace(/\D/g, '').replace(/^0+/, '');
+    const tokenAll = (decoded.phone_number || '').replace(/\D/g, '');
+    if (nationalDigits.length < 6 || tokenAll !== ccDigits + nationalDigits) {
+      return res.status(401).json({ error: 'Phone number does not match verified token' });
+    }
+    const phoneDigits = nationalDigits.slice(-10);
+    const loginCc = '+' + ccDigits;
+
+    const sameKey = await UserLogin.findOne({ phone: phoneDigits }).sort({ loginDate: -1 }).lean();
+    if (sameKey) {
+      const had = String(sameKey.countryCode || '+91');
+      const hadCc = had === 'IN' ? '+91' : had;
+      if (hadCc !== loginCc) {
+        return res.status(409).json({
+          error: 'This number is already registered with another country code (' + hadCc + '). Please contact support.'
+        });
+      }
+      if (sameKey.status === 'banned') {
+        return res.status(403).json({ error: 'Account banned', bannedDate: sameKey.bannedDate, bannedReason: sameKey.bannedReason });
+      }
+      if (sameKey.status === 'deleted') {
+        return res.status(403).json({ error: 'Account deleted', deletedDate: sameKey.deletedDate });
+      }
+    }
+
+    const userLogin = await UserLogin.findOneAndUpdate(
+      { phone: phoneDigits },
+      {
+        $set: {
+          phone: phoneDigits,
+          otpStatus: 'verified',
+          loginDate: new Date(),
+          countryCode: loginCc,
+          loginMode,
+          version: version || null,
+          status: 'active'
+        },
+        $unset: { otp: 1 }
+      },
+      { new: true, upsert: true, runValidators: false, sort: { loginDate: -1 } }
+    );
+
+    res.status(200).json({
+      message: 'OTP verified successfully',
+      user: {
+        phone: userLogin.phone,
+        countryCode: userLogin.countryCode,
+        status: userLogin.status,
+        loginDate: userLogin.loginDate,
+        loginMode: userLogin.loginMode,
+        version: userLogin.version,
+        otpStatus: userLogin.otpStatus
+      }
+    });
+  } catch (error) {
+    console.error('Firebase login (PP) error:', error.message);
+    res.status(401).json({ error: 'Firebase verification failed', details: error.message });
+  }
+});
+
 // Admin endpoint to ban a user
 app.post('/admin/ban-user', async (req, res) => {
   const { phoneNumber, reason, staffName } = req.body;

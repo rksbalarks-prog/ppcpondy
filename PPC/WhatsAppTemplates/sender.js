@@ -55,6 +55,25 @@ async function sentToday() {
  * Send one template now. -> { ok, error, data }
  * `force` skips the switches (the admin's Test send); the approval check always applies.
  */
+/**
+ * Numbers that log in from outside India (app country picker, 11 Dec 2026)
+ * are stored as their last ten digits; this sender puts 91 in front, which
+ * would message a stranger in India. Never fatal: on error, not foreign.
+ */
+async function isForeign(to, p10) {
+  try {
+    const raw = String(to || '').trim().replace(/[^\d+]/g, '');
+    if (raw.startsWith('+') && !raw.startsWith('+91')) return true;
+    const mongoose = require('mongoose');
+    if (!mongoose.modelNames().includes('UserLogin')) return false;
+    const row = await mongoose.model('UserLogin').findOne(
+      { phone: p10, countryCode: { $nin: ['+91', 'IN', '91', '', null] } }, { _id: 1 }).lean();
+    return !!row;
+  } catch (e) {
+    return false;
+  }
+}
+
 async function sendTemplate(key, to, params, { force = false, campaign = '' } = {}) {
   const s = await getSettings();
   const t = BY_KEY[key];
@@ -63,6 +82,7 @@ async function sendTemplate(key, to, params, { force = false, campaign = '' } = 
   if (!force && (!s.templatesEnabled || !isOn(s, key))) return { ok: false, error: 'switched off' };
   const p10 = String(to || '').replace(/\D/g, '').slice(-10);
   if (p10.length !== 10) return { ok: false, error: 'bad phone number' };
+  if (await isForeign(to, p10)) return { ok: false, error: 'number is registered outside India' };
   if (!Array.isArray(params) || params.length !== t.example.length) return { ok: false, error: `needs ${t.example.length} value(s)` };
   if (!force) {
     const limit = Number(s.templateDailyLimit) || 0;
