@@ -90,6 +90,23 @@ class AuthService {
     return body is Map ? body['hubTicket'] : null;
   }
 
+  /// A number outside India, proved by a Firebase SMS code (11 Dec 2026):
+  /// the server checks Firebase's token and logs the number in. No Pondy
+  /// Pass - the shared login across the Pondy apps is India-only.
+  static Future<void> firebaseLogin({
+    required String idToken,
+    required String phoneNumber,
+    required String countryCode,
+    String loginMode = 'app',
+  }) async {
+    await _api.post('/user/firebase-login', data: {
+      'idToken': idToken,
+      'phoneNumber': phoneNumber,
+      'countryCode': countryCode,
+      'loginMode': loginMode,
+    });
+  }
+
   /// WhatsApp relay used for OTP / login / logout notices. Delivery stays
   /// best-effort — it must never block login — but the caller gets to know
   /// whether it actually went out, so the OTP screen can stop promising a

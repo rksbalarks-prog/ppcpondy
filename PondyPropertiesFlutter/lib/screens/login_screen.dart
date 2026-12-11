@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pondy_properties/hub/pondy_app_strip.dart';
@@ -47,6 +49,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
   bool _otpSent = false;
   bool _busy = false;
+  // Outside India (owner, 11 Dec 2026): Firebase sends the SMS. India's OTP
+  // below is unchanged.
+  String? _verificationId;
+  int? _resendToken;
+  bool get _intl => _countryCode != '+91';
   bool _agreed = true;
   int _timer = 30;
   Timer? _ticker;
@@ -126,6 +133,7 @@ class _LoginScreenState extends State<LoginScreen> {
       showToast(context, 'Please enter a valid phone number.', error: true);
       return;
     }
+    if (_intl) return _sendFirebase(phone.replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp(r'^0+'), ''));
     setState(() => _busy = true);
     try {
       // 1. Admin "direct verify" bypass — skip OTP entirely.
@@ -169,6 +177,103 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  /// Non-Indian number: Firebase sends the SMS (and on Android may read it
+  /// by itself and log straight in).
+  Future<void> _sendFirebase(String phone) async {
+    if (phone.length < 6 || phone.length > 14) {
+      showToast(context, 'Please enter a valid phone number.', error: true);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      if (Firebase.apps.isEmpty) await Firebase.initializeApp();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showToast(context,
+          'Login for numbers outside India is not ready yet. Please try again later.',
+          error: true);
+      return;
+    }
+    try {
+      await FirebaseAuth.instance.verifyPhoneNumber(
+        phoneNumber: '$_countryCode$phone',
+        forceResendingToken: _otpSent ? _resendToken : null,
+        timeout: const Duration(seconds: 60),
+        verificationCompleted: (cred) => _finishFirebase(cred),
+        verificationFailed: (e) {
+          if (!mounted) return;
+          setState(() => _busy = false);
+          showToast(context, _firebaseError(e), error: true);
+        },
+        codeSent: (id, token) {
+          if (!mounted) return;
+          _verificationId = id;
+          _resendToken = token;
+          showToast(context, 'OTP sent by SMS. Check your messages.');
+          setState(() {
+            _otpSent = true;
+            _busy = false;
+            _otpController.clear();
+          });
+          _startTimer();
+        },
+        codeAutoRetrievalTimeout: (id) => _verificationId = id,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showToast(context, describeError(e), error: true);
+    }
+  }
+
+  String _firebaseError(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'invalid-phone-number':
+        return 'Please enter a valid phone number.';
+      case 'too-many-requests':
+      case 'quota-exceeded':
+        return 'Too many attempts. Please try again later.';
+      case 'invalid-verification-code':
+        return 'Invalid OTP';
+      case 'session-expired':
+        return 'The code has expired. Tap Resend OTP.';
+    }
+    return e.message ?? e.code;
+  }
+
+  Future<void> _finishFirebase(PhoneAuthCredential cred) async {
+    if (!mounted) return;
+    setState(() => _busy = true);
+    final auth = FirebaseAuth.instance;
+    try {
+      final user = (await auth.signInWithCredential(cred)).user;
+      final token = await user?.getIdToken();
+      if (token == null) throw 'Login failed. Please try again.';
+      await AuthService.firebaseLogin(
+        idToken: token,
+        phoneNumber: _phoneController.text
+            .trim()
+            .replaceAll(RegExp(r'\D'), '')
+            .replaceFirst(RegExp(r'^0+'), ''),
+        countryCode: _countryCode,
+      );
+      if (!mounted) return;
+      showToast(context, 'OTP verified successfully!');
+      // No WhatsApp welcome: those go to +91 numbers only.
+      await _finishLogin(sendWelcome: false);
+    } on FirebaseAuthException catch (e) {
+      if (mounted) showToast(context, _firebaseError(e), error: true);
+    } catch (e) {
+      if (mounted) showToast(context, describeError(e), error: true);
+    } finally {
+      try {
+        await auth.signOut();
+      } catch (_) {}
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   /// OTP auto read (Android): the SMS code fills the box and verifies itself.
   void _autoRead() {
     OtpAutofill.listen((code) {
@@ -187,6 +292,15 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!_agreed) {
       showToast(context, 'Please accept the terms & privacy policy.', error: true);
       return;
+    }
+    if (_intl) {
+      final id = _verificationId;
+      if (id == null) {
+        showToast(context, 'The code has expired. Tap Resend OTP.', error: true);
+        return;
+      }
+      return _finishFirebase(
+          PhoneAuthProvider.credential(verificationId: id, smsCode: otp));
     }
     setState(() => _busy = true);
     try {
