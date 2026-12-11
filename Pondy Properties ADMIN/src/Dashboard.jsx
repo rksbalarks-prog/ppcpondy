@@ -49,6 +49,7 @@ import SgBotRuns from './SmartGrowth/SgBotRuns';
 import SgReminder from './SmartGrowth/SgReminder';
 import SgNewUserBot from './SmartGrowth/SgNewUserBot';
 import SgBotReport from './SmartGrowth/SgBotReport';
+import Youtube from './Youtube/Youtube';
 import BuyersShortlized from "./BuyersShortlized";
 import BuyersStatics from "./BuyersStatics";
 import CallBackForm from "./CallBackForm";
@@ -92,7 +93,6 @@ import PricingInfo from "./PricingInfo";
 import PricingInfoDetail from "./PricingInfoDetail";
 import BuyerBudgetDetail from "./BuyerBudgetDetail";
 import Profile from "./Profile";
-import CitySettings from './CitySettings';
 import PucBanner from "./PucBanner";
 import PucCar from "./PucCar";
 import PucNumber from "./PucNumber";
@@ -214,6 +214,8 @@ import PointsTransactions from './PointsPricing/PointsTransactions';
 import PointsPayLater from './PointsPricing/PointsPayLater';
 import PointsPayU from './PointsPricing/PointsPayU';
 import PointsSettings from './PointsPricing/PointsSettings';
+import PondyAppsHub from './PondyAppsHub';
+import CitySettings from './CitySettings';
 import PointsRefundRequests from './PointsPricing/PointsRefundRequests';
 import OtpNumbers from './OtpNumbers';
 import { FollowupProvider } from './contexts/FollowupContext';
@@ -263,6 +265,7 @@ const routes = [
   { path: "/sg-reminder",        element: <SgReminder /> },
   { path: "/sg-newuser",         element: <SgNewUserBot /> },
   { path: "/sg-bot-report",      element: <SgBotReport /> },
+  { path: "/youtube",            element: <Youtube /> },
   { path: "/buyers-shortlisted", element: <BuyersShortlized /> },
   { path: "/buyers-statics", element: <BuyersStatics /> },
   { path: "/callback-form", element: <CallBackForm /> },
@@ -301,7 +304,6 @@ const routes = [
   { path: "/pending-car", element: <PendingCar /> },
   { path: "/photo-request", element: <PhotoRequest /> },
   { path: "/profile", element: <Profile /> },
-  { path: "/city-settings",       element: <CitySettings /> },
   { path: "/puc-banner", element: <PucBanner /> },
   { path: "/puc-car", element: <PucCar /> },
   { path: "/puc-number", element: <PucNumber /> },
@@ -432,6 +434,8 @@ const routes = [
   { path: "/points-paylater",     element: <PointsPayLater /> },
   { path: "/points-payu",         element: <PointsPayU /> },
   { path: "/points-settings",     element: <PointsSettings /> },
+  { path: "/pondy-apps-hub",      element: <PondyAppsHub /> },
+  { path: "/city-settings",       element: <CitySettings /> },
   { path: "/points-refunds",      element: <PointsRefundRequests /> },
 
   { path: "/otp-numbers",         element: <OtpNumbers /> },

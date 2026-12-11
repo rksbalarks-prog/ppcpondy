@@ -40,6 +40,7 @@ const publicSettings = (s) => ({
   sellerFlowMode: s.sellerFlowMode || 'draft',
   welcomeText: s.welcomeText || '',
   aiEnabled: !!s.aiEnabled,
+  aiPromptExtra: s.aiPromptExtra || '',
   sharedNumber: s.sharedNumber !== false,
   hasApiCode: !!s.apiCode,
   apiCodeMasked: s.apiCode ? `${'•'.repeat(6)}${String(s.apiCode).slice(-3)}` : '',
@@ -187,6 +188,7 @@ router.put('/wa-bot/settings', async (req, res) => {
     }
     if (typeof b.welcomeText === 'string') set.welcomeText = b.welcomeText.slice(0, 1000);
     if (typeof b.aiEnabled === 'boolean') set.aiEnabled = b.aiEnabled;
+    if (typeof b.aiPromptExtra === 'string') set.aiPromptExtra = b.aiPromptExtra.slice(0, 4000);
     if (typeof b.sharedNumber === 'boolean') set.sharedNumber = b.sharedNumber;
     // Switching the bot on for the first time: start from now, not from old messages.
     if (set.enabled === true) {

@@ -19,6 +19,10 @@ const WaBotSettingsSchema = new mongoose.Schema({
   welcomeText: { type: String, default: '' },
   // Typed messages (not buttons) are answered by the AI assistant (OpenAI) - shown in AI Handled.
   aiEnabled: { type: Boolean, default: false },
+  // WhatsApp-ONLY custom AI instructions (tone / behaviour / rules), separate from the
+  // website assistant's promptExtra. When set, WhatsApp uses THIS instead of the website's
+  // custom instructions; empty = fall back to the shared promptExtra (My Assistant > Settings).
+  aiPromptExtra: { type: String, default: '' },
   // The WhatsApp number / SmartGrowth account is SHARED with Pondicherry Matrimony:
   // this bot answers only property messages + what PM's bot hands over (shared.js).
   // On by default - the safe side: off would make this bot answer matrimony members.

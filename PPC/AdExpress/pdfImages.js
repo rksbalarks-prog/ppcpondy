@@ -166,4 +166,80 @@ function extractTextLayer(buffer) {
   return chunks.join('\n').replace(/[ \t]+/g, ' ').trim();
 }
 
-module.exports = { extractJpegPages, extractTextLayer };
+/**
+ * How many pages the PDF says it has: the larger of the /Type /Page objects we
+ * can see and the page tree's /Count. 0 when neither is readable (e.g. every
+ * object hidden in a compressed object stream).
+ */
+function countPdfPages(buffer) {
+  if (!Buffer.isBuffer(buffer)) return 0;
+  const latin = buffer.toString('latin1');
+  const pageObjs = (latin.match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length;
+  let count = 0;
+  const re = /\/Type\s*\/Pages\b[^>]*?\/Count\s+(\d+)|\/Count\s+(\d+)[^>]*?\/Type\s*\/Pages\b/g;
+  let m;
+  while ((m = re.exec(latin)) !== null) count = Math.max(count, Number(m[1] || m[2]) || 0);
+  return Math.max(pageObjs, count);
+}
+
+/**
+ * Last-resort page images: render each PDF page to a JPEG with Ghostscript
+ * (present on the VPS as /usr/bin/gs). Sized so a page comes out about as wide
+ * as the publisher's own scans (~1440 px), which is what boxes.js is tuned on.
+ * Returns [] when gs is missing or fails — the caller then keeps the old path.
+ */
+async function renderPagesWithGhostscript(pdfPath, buffer, targetWidth = 1440) {
+  const { execFile } = require('child_process');
+  const os = require('os');
+  const path = require('path');
+  const fsp = require('fs/promises');
+
+  let widthPts = 0;
+  const box = (buffer ? buffer.toString('latin1') : '').match(
+    /\/MediaBox\s*\[\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*\]/
+  );
+  if (box) widthPts = Math.abs(Number(box[3]) - Number(box[1]));
+  const dpi = widthPts > 0 ? Math.max(72, Math.min(300, Math.round((targetWidth * 72) / widthPts))) : 150;
+
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'adexgs-'));
+  try {
+    await new Promise((resolve, reject) => {
+      execFile(
+        'gs',
+        ['-dSAFER', '-dBATCH', '-dNOPAUSE', '-dQUIET', '-sDEVICE=jpeg', '-dJPEGQ=90',
+          `-r${dpi}`, '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4',
+          `-sOutputFile=${path.join(dir, 'p%03d.jpg')}`, pdfPath],
+        { timeout: 10 * 60 * 1000, maxBuffer: 4 * 1024 * 1024 },
+        (err) => (err ? reject(err) : resolve())
+      );
+    });
+    const files = (await fsp.readdir(dir)).filter((f) => /^p\d+\.jpg$/.test(f)).sort();
+    const pages = [];
+    for (const f of files) {
+      const jpegBuf = await fsp.readFile(path.join(dir, f));
+      const size = jpegDims(jpegBuf);
+      pages.push({ width: size.width, height: size.height, jpeg: jpegBuf });
+    }
+    return pages;
+  } catch {
+    return [];
+  } finally {
+    fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+function jpegDims(buf) {
+  let i = 2;
+  while (i + 9 < buf.length) {
+    if (buf[i] !== 0xff) { i++; continue; }
+    const marker = buf[i + 1];
+    const len = buf.readUInt16BE(i + 2);
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return { height: buf.readUInt16BE(i + 5), width: buf.readUInt16BE(i + 7) };
+    }
+    i += 2 + len;
+  }
+  return { width: 0, height: 0 };
+}
+
+module.exports = { extractJpegPages, extractTextLayer, countPdfPages, renderPagesWithGhostscript };

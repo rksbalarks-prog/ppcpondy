@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:pondy_properties/hub/pondy_pass.dart';
 
 import '../core/city_base.dart';
 import '../core/formatters.dart';
@@ -61,15 +62,20 @@ class SessionProvider extends ChangeNotifier {
     unawaited(refreshUnread());
   }
 
-  Future<void> signOut() async {
+  /// [quiet]: no WhatsApp logout notice (the automatic sign-out of the copy
+  /// inside another app, hub_login.dart guardGuest).
+  Future<void> signOut({bool quiet = false}) async {
     final previous = _phoneNumber;
     _phoneNumber = null;
     _pointsBalance = 0;
     _unreadNotifications = 0;
     await Session.remove(Session.kPhoneNumber);
     await Session.remove(Session.kLastActiveContent);
+    // One login for the Pondy apps (lib/hub/pondy_pass.dart): logged out
+    // here, so the others stop signing in by themselves.
+    await PondyPass.clear();
     notifyListeners();
-    if (previous != null) {
+    if (previous != null && !quiet) {
       // Same non-blocking WhatsApp notice the web Navbar sends.
       unawaited(AuthService.sendWhatsApp(previous, AuthService.logoutMessage));
     }

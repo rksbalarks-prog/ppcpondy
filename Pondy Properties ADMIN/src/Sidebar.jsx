@@ -9,7 +9,7 @@ import {
   FaListAlt, FaTrashAlt, FaSearch, FaPlusCircle, FaUserShield,
   FaFileAlt, FaUserCheck, FaUserClock, FaUserTimes, FaDownload,
   FaChartLine, FaUser, FaMoneyBillAlt, FaPhone, FaRegQuestionCircle,
-  FaEye, FaCity, FaUserCog, FaRobot, FaFire, FaWhatsapp,
+  FaEye, FaCity, FaUserCog, FaRobot, FaFire, FaWhatsapp, FaYoutube,
 } from "react-icons/fa";
 import {
   RiAccountCircleFill, RiBankCard2Fill, RiBarChart2Fill, RiCaravanFill,
@@ -272,6 +272,19 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
                 {can("SG Campaign Report") && (<li className="p-0 mt-2"><NavLink to="/dashboard/sg-report" onClick={toggleSidebar} className={({ isActive }) => isActive ? "active-link rounded" : ""}><FaWhatsapp /> Campaign Report</NavLink></li>)}
                 {can("SG Limits") && (<li className="p-0 mt-2"><NavLink to="/dashboard/sg-limits" onClick={toggleSidebar} className={({ isActive }) => isActive ? "active-link rounded" : ""}><FaWhatsapp /> Limits &amp; Alerts</NavLink></li>)}
                 {can("SG Media Library") && (<li className="p-0 mt-2"><NavLink to="/dashboard/sg-media" onClick={toggleSidebar} className={({ isActive }) => isActive ? "active-link rounded" : ""}><FaWhatsapp /> Media Library</NavLink></li>)}
+              </ul>
+            </>
+          )}
+
+          {/* ── COMMUNICATION (YouTube ...) ── */}
+          {sectionVisible(["YouTube"]) && (
+            <>
+              <li className="p-3 mt-2 text-white" onClick={() => toggleSection("Communication")}
+                style={{ borderRadius: "5px", background: "#8BC34A", cursor: "pointer" }}>
+                <FaYoutube size={20} style={{ marginRight: "10px" }} /> Communication
+              </li>
+              <ul className={openSection === "Communication" ? "show" : "collapse"}>
+                {can("YouTube") && (<li className="p-0 mt-2"><NavLink to="/dashboard/youtube" onClick={toggleSidebar} className={({ isActive }) => isActive ? "active-link rounded" : ""}><FaYoutube /> YouTube</NavLink></li>)}
               </ul>
             </>
           )}
@@ -822,7 +835,7 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
           )}
 
           {/* ── SETTINGS ── */}
-          {sectionVisible(["User Roles", "Admin OTP Number", "Limits", "Admin Views Table", "Profile", "City Settings"]) && (
+          {sectionVisible(["User Roles", "Admin OTP Number", "Limits", "Admin Views Table", "Profile", "Pondy Apps Hub", "City Settings"]) && (
             <>
               <li className="p-3 mt-2 text-white" onClick={() => toggleSection("Settings")}
                 style={{ borderRadius: "5px", background: "#8BC34A", cursor: "pointer" }}>
@@ -846,6 +859,7 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
                 {can("Limits") && (<li className="p-0 mt-2"><NavLink to="/dashboard/limits" onClick={toggleSidebar} className={({ isActive }) => isActive ? "active-link rounded" : ""}><RiLayoutFill size={20} /> Limits</NavLink></li>)}
                 {can("Admin Views Table") && (<li className="p-0 mt-2"><NavLink to="/dashboard/admin-views" onClick={toggleSidebar} className={({ isActive }) => isActive ? "active-link rounded" : ""}><FaEye size={20} /> Admin Views Table</NavLink></li>)}
                 {can("Profile") && (<li className="p-0 mt-2"><NavLink to="/dashboard/profile" onClick={toggleSidebar} className={({ isActive }) => isActive ? "active-link rounded" : ""}><RiAccountCircleFill size={20} /> Profile</NavLink></li>)}
+                {can("Pondy Apps Hub") && (<li className="p-0 mt-2"><NavLink to="/dashboard/pondy-apps-hub" onClick={toggleSidebar} className={({ isActive }) => isActive ? "active-link rounded" : ""}><RiExchangeFill size={20} /> Pondy Apps Hub</NavLink></li>)}
                 {can("City Settings") && (<li className="p-0 mt-2"><NavLink to="/dashboard/city-settings" onClick={toggleSidebar} className={({ isActive }) => isActive ? "active-link rounded" : ""}><RiSettings5Fill size={20} /> City Settings (Chennai on/off)</NavLink></li>)}
               </ul>
             </>

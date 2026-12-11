@@ -85,7 +85,8 @@ function SettingsCard({ settings, ai, onSaved }) {
   const [msg, setMsg] = useState(null);
   useEffect(() => {
     setF({ allowList: settings.allowList, welcomeText: settings.welcomeText,
-      buyerFlowId: settings.buyerFlowId, sellerFlowId: settings.sellerFlowId });
+      buyerFlowId: settings.buyerFlowId, sellerFlowId: settings.sellerFlowId,
+      aiPromptExtra: settings.aiPromptExtra || '' });
   }, [settings]);
   if (!f) return null;
   const save = async (extra = {}) => {
@@ -142,8 +143,18 @@ function SettingsCard({ settings, ai, onSaved }) {
           </div>
         )}
         {ai && ai.configured && ai.assistantOn && (
-          <div className="small text-success mt-1">AI ready ({ai.provider}{ai.model ? ` · ${ai.model}` : ''}). Prompt, limits and daily budget: My Assistant › Settings.</div>
+          <div className="small text-success mt-1">AI ready ({ai.provider}{ai.model ? ` · ${ai.model}` : ''}). Shared prompt, limits and daily budget: My Assistant › Settings.</div>
         )}
+        <div className="mt-3">
+          <Form.Label className="small mb-0"><b>WhatsApp AI — custom instructions</b> (WhatsApp only, separate from the website)</Form.Label>
+          <Form.Control size="sm" as="textarea" rows={4} value={f.aiPromptExtra} onChange={set('aiPromptExtra')}
+            placeholder={'Tone / behaviour / house rules just for WhatsApp replies. Examples:\n• Always greet in Tamil first, then English.\n• Keep replies under 2 lines; never quote a price, ask them to call the office.\n• If they ask about rentals, say we focus on sale and offer the Buyer form.'} />
+          <div className="small text-muted">
+            When filled, WhatsApp uses <b>these instructions instead of</b> the website's custom instructions (My Assistant › Settings).
+            Empty = WhatsApp falls back to the shared website instructions. The fixed WhatsApp rules (short plain-text replies, Buyer/Seller
+            form buttons) always apply. Max 4000 characters.
+          </div>
+        </div>
       </div>
       <Row className="g-2">
         <Col md={6}>

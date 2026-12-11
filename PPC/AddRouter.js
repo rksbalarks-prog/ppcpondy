@@ -10919,7 +10919,7 @@ router.get('/fetch-active-users-datas-all', async (req, res) => {
       const phone = property.phoneNumber;
       const otpStatus = userStatusMap.get(phone) || 'not verified';
       const isVerifiedUser = verifiedPhones.has(phone);
-      const createdBy = !isVerifiedUser && otpStatus === 'not verified' ? 'Admin' : 'User';
+      const createdBy = /^whatsapp/i.test(String(property.createdBy || '')) ? 'WhatsApp Reg' : (!isVerifiedUser && otpStatus === 'not verified' ? 'Admin' : 'User');
 
       return {
         ...property._doc,
@@ -13029,7 +13029,7 @@ router.get('/properties/pre-approved-all', async (req, res) => {
       // Set verification info
       const otpStatus = userStatusMap.get(phone) || 'not verified';
       const isVerifiedUser = verifiedPhones.has(phone);
-      const createdBy = !isVerifiedUser && otpStatus === 'not verified' ? 'Admin' : 'User';
+      const createdBy = /^whatsapp/i.test(String(property.createdBy || '')) ? 'WhatsApp Reg' : (!isVerifiedUser && otpStatus === 'not verified' ? 'Admin' : 'User');
 
       // Find matching plan
       let selectedPlan = null;

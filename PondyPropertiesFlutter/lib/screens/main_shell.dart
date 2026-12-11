@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:pondy_properties/hub/pondy_app_strip.dart';
+import 'package:pondy_properties/hub/pondy_hub.dart';
 import 'package:provider/provider.dart';
 
 import '../core/city_base.dart';
@@ -265,8 +268,9 @@ class _MainShellState extends State<MainShell> {
           message: 'Are you sure you want to exit the app?',
         );
         if (!leave || !mounted) return;
-        // ignore: use_build_context_synchronously
-        Navigator.maybePop(context);
+        // Exit. (Navigator.maybePop here only re-ran this PopScope, so the
+        // question came straight back instead of closing the app.)
+        await SystemNavigator.pop();
       },
       child: Scaffold(
         backgroundColor: Colors.white,
@@ -278,6 +282,9 @@ class _MainShellState extends State<MainShell> {
             CityBase.chennaiEnabled.value
                 ? _citySwitcher(session)
                 : _statusBand(),
+            // Rent | Property | Jobs - the other Pondy apps, inside this one
+            // (lib/hub/).
+            PondyAppStrip(current: PondyApp.property, base: session.activeBase),
             const AppNavbar(),
             CategoryBar(
               items: _categories,

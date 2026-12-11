@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 import '../core/api_client.dart';
 import '../core/formatters.dart';
 
@@ -5,8 +7,10 @@ import '../core/formatters.dart';
 ///
 /// Order of operations kept identical to the web app:
 ///   1. check `/user/direct-verified-users` for an admin "direct verify" bypass
-///   2. otherwise `/send-otp`, then mirror the OTP over WhatsApp `/send-message`
-///   3. `/verify-otp` to finish, then a success WhatsApp notification
+///   2. otherwise `/hub/otp/send` (the server itself sends SMS + WhatsApp and
+///      never sends the code back); an older server: `/send-otp`, then the app
+///      mirrors the OTP over WhatsApp `/send-message`
+///   3. `/hub/otp/verify` (or the older `/verify-otp`) to finish, then a success WhatsApp notification
 class AuthService {
   AuthService._();
 
@@ -29,14 +33,36 @@ class AuthService {
     }
   }
 
-  /// Sends the OTP. Returns the OTP the server generated (the backend echoes it
-  /// back in `result.otp` so the web client can relay it over WhatsApp).
+  // Pondy Pass: the private OTP logs the person in to all three Pondy apps.
+  static bool _hubOtp = false;
+
+  /// The server already sent the last OTP over WhatsApp itself.
+  static bool sentOnWhatsApp = false;
+
+  /// Sends the OTP. With an older server this returns the OTP it generated (that
+  /// backend echoes it in `result.otp` so the client can relay it over WhatsApp).
   static Future<String?> sendOtp({
     required String fullPhoneNumber,
     required String countryCode,
     String loginMode = 'app',
     String? fcmToken,
   }) async {
+    sentOnWhatsApp = false;
+    try {
+      final hub = await _api.post('/hub/otp/send', data: {
+        'phoneNumber': fullPhoneNumber,
+        'loginMode': loginMode,
+      });
+      _hubOtp = true;
+      sentOnWhatsApp = hub is Map && hub['whatsapp'] == true;
+      return null;
+    } on ApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      _hubOtp = false; // a server without the private OTP
+    } on DioException catch (e) {
+      if (e.response?.statusCode != 503) rethrow;
+      _hubOtp = false;
+    }
     final body = await _api.post('/send-otp', data: {
       'phoneNumber': fullPhoneNumber,
       'loginMode': loginMode,
@@ -48,16 +74,20 @@ class AuthService {
     return otp?.toString();
   }
 
-  static Future<void> verifyOtp({
+  /// Returns the server's Pondy Pass ticket (or null). Keep it with
+  /// PondyPass.save only AFTER this app is signed in: saving it earlier makes
+  /// the hub sign this app in a second time (a double login record).
+  static Future<Object?> verifyOtp({
     required String fullPhoneNumber,
     required String otp,
     String? fcmToken,
   }) async {
-    await _api.post('/verify-otp', data: {
+    final body = await _api.post(_hubOtp ? '/hub/otp/verify' : '/verify-otp', data: {
       'phoneNumber': fullPhoneNumber,
       'otp': otp,
       if (fcmToken != null) 'fcmToken': fcmToken,
     });
+    return body is Map ? body['hubTicket'] : null;
   }
 
   /// WhatsApp relay used for OTP / login / logout notices. Delivery stays

@@ -21,7 +21,12 @@ const fsp = require('fs/promises');
 const jpeg = require('jpeg-js');
 
 const config = require('./config');
-const { extractJpegPages, extractTextLayer } = require('./pdfImages');
+const {
+  extractJpegPages,
+  extractTextLayer,
+  countPdfPages,
+  renderPagesWithGhostscript,
+} = require('./pdfImages');
 const { tilePage } = require('./tiles');
 const { detectAdBoxes, cropRaw } = require('./boxes');
 const crops = require('./crops');
@@ -208,6 +213,48 @@ async function readPage(job, pageJpeg, pageNo, issueContext, record) {
  * Process one issue document. Returns a summary; throws only on a failure that
  * stops the whole issue (missing PDF, no readable pages, no API key).
  */
+/**
+ * One full-page JPEG per printed page, whatever shape the PDF is in.
+ *
+ * Until Nov 2026 every issue PDF was one scan per page (jsPDF), so lifting the
+ * embedded JPEGs WAS the page list. The 5 Dec 2026 issue came browser-printed
+ * through iLovePDF: 10 pages built from 179 JPEG + 101 JPX pieces. Lifting
+ * those gave "177 pages" of fragments, the first 24 were triaged, no RENTAL
+ * section was ever seen, and the issue published 0 rent ads.
+ *
+ * So when the embedded images do not line up 1:1 with the PDF's pages, use
+ * the publisher's own page JPEGs (p1..pN.jpg beside paper.pdf), else render
+ * the pages with Ghostscript, else fall back to the old behaviour.
+ */
+async function loadPageImages(job, buffer, pdfPath, issueDoc) {
+  const embedded = extractJpegPages(buffer);
+  const pdfPages = countPdfPages(buffer);
+  if (!embedded.length) return embedded; // text-layer path decides
+  if (!pdfPages || embedded.length === pdfPages) return embedded;
+
+  job.phase = 'fetching page images';
+  const fromSite = await source.fetchPageImages(issueDoc.pdfUrl, pdfPages);
+  if (fromSite.length === pdfPages) {
+    job.warnings.push(
+      `PDF holds ${embedded.length} image pieces for ${pdfPages} pages; read the publisher's ${pdfPages} page images instead.`
+    );
+    return fromSite;
+  }
+
+  job.phase = 'rendering pdf pages';
+  const rendered = await renderPagesWithGhostscript(pdfPath, buffer);
+  if (rendered.length === pdfPages) {
+    job.warnings.push(
+      `PDF holds ${embedded.length} image pieces for ${pdfPages} pages; rendered the ${pdfPages} pages instead.`
+    );
+    return rendered;
+  }
+
+  job.warnings.push(
+    `PDF holds ${embedded.length} image pieces for ${pdfPages} pages and the pages could not be rendered; reading the pieces as pages.`
+  );
+  return embedded;
+}
 async function processIssue(issueDoc, options = {}) {
   if (!config.enabled) throw new Error('The Adexpress importer is disabled (ADEXPRESS_ENABLED).');
   if (activeJob) {
@@ -269,7 +316,7 @@ async function processIssue(issueDoc, options = {}) {
     // ── 2. page scans ──────────────────────────────────────────────────────
     job.phase = 'reading pdf';
     const buffer = await fsp.readFile(pdfPath);
-    let pages = extractJpegPages(buffer);
+    let pages = await loadPageImages(job, buffer, pdfPath, issueDoc);
     const textLayer = pages.length ? '' : extractTextLayer(buffer);
 
     if (!pages.length && textLayer.length < 200) {

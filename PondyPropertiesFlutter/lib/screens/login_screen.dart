@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pondy_properties/hub/pondy_app_strip.dart';
+import 'package:pondy_properties/hub/pondy_hub.dart';
+import 'package:pondy_properties/hub/pondy_pass.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
@@ -98,6 +101,13 @@ class _LoginScreenState extends State<LoginScreen> {
   // ── step 2 ──────────────────────────────────────────────────────────────
   Future<void> _selectType(String type) async {
     if (type == 'rent') {
+      // Rent Pondy opens INSIDE this app (lib/hub/), on the chosen city -
+      // Rent Pondy covers Pondicherry and Chennai.
+      if (PondyHub.canOpen(PondyApp.rent)) {
+        PondyHub.open(context, PondyApp.rent,
+            base: CityBase.fromCitySlug(_selectedCity));
+        return;
+      }
       final url = AppConfig.rentUrls[_selectedCity];
       if (url == null) {
         showToast(context, 'Rent app is coming soon!');
@@ -134,7 +144,7 @@ class _LoginScreenState extends State<LoginScreen> {
         countryCode: _countryCode,
       );
       final onWhatsApp = otp == null
-          ? false
+          ? AuthService.sentOnWhatsApp
           : await AuthService.sendWhatsApp(phone, AuthService.otpMessage(otp));
       if (!mounted) return;
       // Only name the channels that actually accepted the message — claiming
@@ -180,10 +190,11 @@ class _LoginScreenState extends State<LoginScreen> {
     }
     setState(() => _busy = true);
     try {
-      await AuthService.verifyOtp(fullPhoneNumber: _fullPhone, otp: otp);
+      final ticket =
+          await AuthService.verifyOtp(fullPhoneNumber: _fullPhone, otp: otp);
       if (!mounted) return;
       showToast(context, 'OTP verified successfully!');
-      await _finishLogin(sendWelcome: true);
+      await _finishLogin(sendWelcome: true, ticket: ticket);
     } catch (e) {
       unawaited(AuthService.sendWhatsApp(
         _phoneController.text.trim(),
@@ -195,7 +206,7 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  Future<void> _finishLogin({required bool sendWelcome}) async {
+  Future<void> _finishLogin({required bool sendWelcome, Object? ticket}) async {
     if (sendWelcome) {
       unawaited(AuthService.sendWhatsApp(
         _phoneController.text.trim(),
@@ -203,6 +214,8 @@ class _LoginScreenState extends State<LoginScreen> {
       ));
     }
     await context.read<SessionProvider>().signIn(_fullPhone);
+    // Pondy Pass: the same number logs in to Rent Pondy and Pondy Job.
+    await PondyPass.save(ticket, _fullPhone);
     if (!mounted) return;
     Navigator.pushNamedAndRemoveUntil(
       context,
@@ -243,7 +256,16 @@ class _LoginScreenState extends State<LoginScreen> {
               padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
               child: Column(
                 children: [
-                  const SizedBox(height: 20),
+                  // Rent | Property | Jobs - the other Pondy apps open inside
+                  // this one even before signing in here (lib/hub/).
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: PondyAppStrip(
+                      current: PondyApp.property,
+                      base: CityBase.fromCitySlug(_selectedCity),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
                   const Text(
                     'Welcome Back',
                     style: TextStyle(
@@ -340,7 +362,7 @@ class _LoginScreenState extends State<LoginScreen> {
               _selectedCity == 'chennai' ? 'Rent Chennai' : 'Rent Pondy',
               'Rentals',
               Icons.vpn_key_outlined,
-              external: true,
+              external: !PondyHub.canOpen(PondyApp.rent),
             ),
           ),
         ],

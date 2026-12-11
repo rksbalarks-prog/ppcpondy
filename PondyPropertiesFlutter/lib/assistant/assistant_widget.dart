@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:pondy_properties/hub/pondy_apps_tour.dart';
 import 'package:provider/provider.dart';
 
 import '../routes.dart';
@@ -75,10 +76,13 @@ class _AssistantWidgetState extends State<AssistantWidget> {
     });
 
     // Auto-open once, after first frame, when logged in.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || _autoOpened) return;
       if (context.read<SessionProvider>().isLoggedIn) {
         _autoOpened = true;
+        // Let the "Explore Our Other Products" tip (lib/hub) go first.
+        await PondyAppsTour.whenClear();
+        if (!mounted || _open) return;
         setState(() => _open = true);
         _speakWelcome();
       }

@@ -126,6 +126,12 @@ remarks: {
   enum: ['seller', 'buyer', 'visitor', 'ring', 'notinterested', 'noresponse', ''],  // Include empty string in allowed values
   default: ''
 },
+// What the user said they are, from the app's "Seller or Buyer?" pop-up after
+// login (owner, 1 Dec 2026). Kept apart from `remarks` (which staff edit): this
+// decides whether the app asks again. Choosing also sets remarks seller / buyer
+// and queues the matching WhatsApp template (WhatsAppSale module).
+userRole: { type: String, enum: ['seller', 'buyer', ''], default: '' },
+userRoleAt: { type: Date, default: null },
 
         updatedBy: { type: String, default: null },
 

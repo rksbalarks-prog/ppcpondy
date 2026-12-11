@@ -30,6 +30,7 @@ const { inspectMessage, detectPointsIntent } = require('../assistant/guardrail')
 const { checkRate } = require('../assistant/rateLimit');
 const { canSpend, record } = require('../assistant/tokenBudget');
 const { getSettings } = require('../assistant/settings');
+const { getSettings: getBotSettings } = require('./models');
 const { logEvent } = require('../assistant/logger');
 
 /** A WhatsApp conversation is one session while it keeps moving; 24 h of silence starts a new one
@@ -108,12 +109,18 @@ async function reply(phone, text, { dry = false } = {}) {
       return { text: guard.reply, actions, outcome: 'blocked' };
     }
 
+    // WhatsApp-only custom instructions override the website's when set; else fall back
+    // to the shared promptExtra (My Assistant > Settings). The fixed channel rules
+    // (WHATSAPP_NOTE) always apply.
     let promptExtra = '';
+    let waExtra = '';
     try { promptExtra = (await getSettings()).promptExtra || ''; } catch (_) { /* none */ }
+    try { waExtra = (await getBotSettings()).aiPromptExtra || ''; } catch (_) { /* none */ }
+    const extraForWa = String(waExtra).trim() ? waExtra : promptExtra;
     const messages = buildMessages({
       history: hist, userMessage: text, lang,
       guardrail: guard.note || '',
-      promptExtra: [promptExtra, WHATSAPP_NOTE].filter((s) => String(s).trim()).join('\n\n'),
+      promptExtra: [extraForWa, WHATSAPP_NOTE].filter((s) => String(s).trim()).join('\n\n'),
     });
 
     let answer = '';

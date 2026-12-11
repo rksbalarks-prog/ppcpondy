@@ -1,0 +1,30 @@
+[
+    {
+        "value" : "Son",
+        "profile" : "Son"
+    },
+    {
+        "value" : "Daughter",
+        "profile" : "Daughter"
+    },
+    {
+        "value" : "Brother",
+        "profile" : "Brother"
+    },
+    {
+        "value" : "Sister",
+        "profile" : "Sister"
+    },
+    {
+        "value" : "Friend",
+        "profile" : "Friend"
+    },
+    {
+        "value" : "Relative",
+        "profile" : "Relative"
+    },
+    {
+        "value" : "Myself",
+        "profile" : "Myself"
+    }
+]

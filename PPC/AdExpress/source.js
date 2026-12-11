@@ -210,6 +210,52 @@ async function removePdf(filePath) {
   }
 }
 
+/**
+ * The publisher also serves every page of an issue as its own full-page JPEG,
+ * beside the PDF: /api/file/paper/<edition>/<date>/p1.jpg … pN.jpg. Used when
+ * the PDF is not one-scan-per-page (5 Dec 2026 issue: browser-printed through
+ * iLovePDF, each page cut into ~28 small JPEG/JPX pieces). Returns
+ * [{ width, height, jpeg }] in page order, or [] if any page is missing, so the
+ * caller never reads half an issue thinking it is all of it.
+ */
+async function fetchPageImages(pdfUrl, count) {
+  if (!/\/paper\.pdf(\?.*)?$/i.test(String(pdfUrl || ''))) return [];
+  const max = Math.min(Number(count) || 40, 40);
+  const pages = [];
+  for (let n = 1; n <= max; n++) {
+    const url = String(pdfUrl).replace(/paper\.pdf(\?.*)?$/i, `p${n}.jpg`);
+    let res;
+    try {
+      res = await politeFetch(url, { accept: 'image/jpeg,image/*' });
+    } catch {
+      return [];
+    }
+    if (res.status === 404 && !count && n > 1) break; // ran past the last page
+    if (!res.ok) return [];
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length < 1024 || buf[0] !== 0xff || buf[1] !== 0xd8) return [];
+    const size = jpegSize(buf);
+    pages.push({ width: size.width, height: size.height, jpeg: buf });
+  }
+  if (count && pages.length !== Number(count)) return [];
+  return pages;
+}
+
+/** Width/height from a JPEG's SOF marker (0,0 if not found). */
+function jpegSize(buf) {
+  let i = 2;
+  while (i + 9 < buf.length) {
+    if (buf[i] !== 0xff) { i++; continue; }
+    const marker = buf[i + 1];
+    const len = buf.readUInt16BE(i + 2);
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return { height: buf.readUInt16BE(i + 5), width: buf.readUInt16BE(i + 7) };
+    }
+    i += 2 + len;
+  }
+  return { width: 0, height: 0 };
+}
+
 const pdfExists = (filePath) => !!filePath && fs.existsSync(filePath);
 
 module.exports = {
@@ -219,5 +265,6 @@ module.exports = {
   downloadPdf,
   removePdf,
   pdfExists,
+  fetchPageImages,
   issueKeyFor,
 };

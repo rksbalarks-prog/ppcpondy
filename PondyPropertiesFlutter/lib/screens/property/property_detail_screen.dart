@@ -280,10 +280,10 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
       unawaited(AuthService.sendWhatsApp(ownerPhone, '''
 Hello Owner 👋
 
-Someone has viewed your contact details on Rent Pondy App!
+Someone has viewed your contact details on Pondy Property App!
 
 📋 Property Details:
-🆔 Rent ID: ${p.ppcId}
+🆔 Property ID: ${p.ppcId}
 👤 User Name: User
 📞 User Phone: $_phone
 
@@ -296,17 +296,17 @@ Pondy property Team'''));
     unawaited(AuthService.sendWhatsApp(_phone!, '''
 Hello User 👋
 
-You have successfully viewed the owner's contact details on Rent Pondy App!
+You have successfully viewed the owner's contact details on Pondy Property App!
 
 📋 Property Details:
-🆔 Rent ID: ${p.ppcId}
+🆔 Property ID: ${p.ppcId}
 👨‍💼 Owner Name: ${p.ownerName ?? 'Owner'}
 📞 Owner Phone: $ownerPhone
 
 Greeting: You can now reach out directly to the owner to discuss the property.
 
 Best regards,
-Rent Pondy Team'''));
+Pondy Property Team'''));
   }
 
   Future<void> _sendInterest() async {

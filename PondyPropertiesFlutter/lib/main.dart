@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clarity_flutter/clarity_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +20,11 @@ import 'services/clarity_service.dart';
 import 'services/push_service.dart';
 import 'state/session_provider.dart';
 import 'widgets/common.dart';
+import 'hub/pondy_hub.dart';
+import 'hub_login.dart';
+import 'hub_apps/pj/embedded.dart';
+import 'hub_apps/rp/embedded.dart';
+import 'hub_apps/pm/embedded.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,6 +46,11 @@ Future<void> main() async {
 
   final session = SessionProvider();
   await session.bootstrap();
+  // Pondy hub: the admin's "show other apps" switch as last seen, then one
+  // login for the Pondy apps (lib/hub/pondy_pass.dart).
+  await PondyHub.loadVisibility();
+  HubLogin.offerOtp(session);
+  unawaited(HubLogin.attach(session));
 
   // One shared assistant client (it holds the session token) drives the
   // app-wide chat/voice overlay.
@@ -53,17 +65,29 @@ Future<void> main() async {
   // Microsoft Clarity — session replays / heatmaps. ClarityWidget brings the
   // SDK up around the whole app. With no project ID configured the app is run
   // unwrapped and the SDK is never initialised at all.
+  // Pondy hub: the other Pondy apps open INSIDE this one (lib/hub/).
+  PondyHub.setup(
+    host: PondyApp.property,
+    apps: {
+      PondyApp.rent: RentPondyEmbedded.create,
+      PondyApp.job: PondyJobEmbedded.create,
+      PondyApp.matrimony: PondyMatrimonyEmbedded.create,
+    },
+  );
+  final hubbed = PondyHubRoot(child: root);
+
   final clarityConfig = ClarityService.instance.config;
   runApp(
     clarityConfig == null
-        ? root
-        : ClarityWidget(app: root, clarityConfig: clarityConfig),
+        ? hubbed
+        : ClarityWidget(app: hubbed, clarityConfig: clarityConfig),
   );
 
   // Attach after the first frame: ClarityWidget has initialised the SDK by
   // then, so the identity tags land on a live session instead of being dropped.
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     ClarityService.instance.attach(session);
+    unawaited(HubLogin.loadConfig());
 
     // Bring up FCM AFTER the first frame so Firebase init / the permission
     // prompt / channel setup never delay initial paint. A safe no-op when

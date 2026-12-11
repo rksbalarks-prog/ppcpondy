@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:pondy_properties/hub/pondy_app_strip.dart';
+import 'package:pondy_properties/hub/pondy_hub.dart';
 import 'package:provider/provider.dart';
 
 import '../core/config.dart';
@@ -26,6 +28,11 @@ class AppDrawer extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.only(bottom: 24),
               children: [
+                // Rent Pondy / Pondy Job - open inside this app (lib/hub/)
+                PondyAppsMenuSection(
+                  current: PondyApp.property,
+                  base: session.activeBase,
+                ),
                 _item(context, Icons.account_circle, 'My Profile',
                     () => Navigator.pushNamed(context, AppRoutes.myProfile)),
                 _item(context, Icons.apartment, 'My Property',

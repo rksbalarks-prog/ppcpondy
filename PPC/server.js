@@ -38,6 +38,8 @@ const WhatsAppTemplatesRouter = require('./WhatsAppTemplates/WhatsAppTemplatesRo
 const whatsAppBot = require('./WhatsAppBot/schedule');
 // SmartGrowth WhatsApp panel ported from Rent Pondy / PM_Matri_Admin — own sg_* collections + /sg/* routes.
 const smartGrowth = require('./SmartGrowth');
+// YouTube panel ported from Rent Pondy / PM_Matri_Admin — own yt_* collections + /yt/* routes.
+const youtube = require('./Youtube');
 const BuyerAssistanceRouter = require('./BuyerAssistance/BuyerAssistanceRouter');
 const PhotoRequestRouter = require('./Photo/PhotoRequestRouter');
 const ProfileRouter = require('./MyProfile/ProfileRouter');
@@ -448,6 +450,8 @@ app.use('/PPC', WhatsAppBotRouter); // WhatsApp Buyer / Seller forms bot: /wa-bo
 app.use('/PPC', WhatsAppTemplatesRouter); // WhatsApp templates (Meta-approved): /wa-templates/*
 app.use('/PPC', smartGrowth); // SmartGrowth WhatsApp panel: /sg/* (Chats, Send, Templates, Action Messages, ...)
 app.use('/PPC', require('./PlatformConfig/PlatformConfigRouter').router); // City Settings: /platform-config (Chennai on/off, 10 Dec 2026)
+app.use('/PPC', youtube); // YouTube panel: /yt/* (connect, channel, videos, comments)
+app.use('/PPC', require('./PondyHub').router); // Pondy Pass shared login: /hub/sso, /hub/config, /hub/direct-ticket, /hub/admin/*
 app.use('/PPC', BuyerAssistanceRouter);
 app.use('/PPC', PhotoRequestRouter);
 app.use('/PPC', ProfileRouter);

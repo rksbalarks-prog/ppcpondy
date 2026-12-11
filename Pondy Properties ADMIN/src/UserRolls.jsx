@@ -201,6 +201,7 @@ const ALL_FILES = [
   { key: "SG Campaign Report", label: "Campaign Report", section: "WhatsApp (SmartGrowth)" },
   { key: "SG Limits", label: "Limits & Alerts", section: "WhatsApp (SmartGrowth)" },
   { key: "SG Media Library", label: "Media Library", section: "WhatsApp (SmartGrowth)" },
+  { key: "YouTube", label: "YouTube (channel, videos, comments)", section: "Communication" },
   { key: "Autobot WhatsApp Bot", label: "WhatsApp Bot (runs)", section: "Autobot" },
   { key: "Autobot Reminder Bot", label: "Reminder Bot", section: "Autobot" },
   { key: "Autobot New User Bot", label: "New User Bot", section: "Autobot" },
@@ -212,6 +213,7 @@ const ALL_FILES = [
   { key: "Limits", label: "Limits", section: "Settings" },
   { key: "Admin Views Table", label: "Admin Views Table", section: "Settings" },
   { key: "Profile", label: "Profile", section: "Settings" },
+  { key: "Pondy Apps Hub", label: "Pondy Apps Hub (shared login across Pondy apps)", section: "Settings" },
   { key: "City Settings", label: "City Settings (Chennai on/off)", section: "Settings" },
 ];
 

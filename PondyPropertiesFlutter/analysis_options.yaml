@@ -1,5 +1,12 @@
 include: package:flutter_lints/flutter.yaml
 
+# Pondy hub: lib/hub_apps/ is a generated copy of another Pondy app
+# (tool/pondy_hub_sync.py) - it is linted in its own project.
+analyzer:
+  exclude:
+    - lib/hub_apps/**
+    - tool/pm_overlay/**
+
 linter:
   rules:
     # `(_, __, ___)` is the conventional way to write ignored builder params

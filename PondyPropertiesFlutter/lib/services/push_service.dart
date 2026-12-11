@@ -4,6 +4,7 @@ import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:pondy_properties/hub/pondy_hub.dart';
 
 import '../assistant/assistant_fab_slot.dart'; // AssistantNav.navigatorKey
 import '../core/api_client.dart';
@@ -221,6 +222,9 @@ class PushService {
   }
 
   void _routeTo(String route) {
+    // Tapped while another Pondy app is open inside this one: show this app
+    // first (lib/hub/).
+    PondyHub.backToHost();
     final nav = AssistantNav.navigatorKey.currentState;
     if (nav == null) return;
 
