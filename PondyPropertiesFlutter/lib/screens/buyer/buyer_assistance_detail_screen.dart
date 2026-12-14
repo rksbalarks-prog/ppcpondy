@@ -5,6 +5,7 @@ import '../../core/api_client.dart';
 import '../../core/formatters.dart';
 import '../../core/theme.dart';
 import '../../models/buyer_assistance.dart';
+import '../../routes.dart';
 import '../../services/buyer_service.dart';
 import '../../state/session_provider.dart';
 import '../../widgets/common.dart';
@@ -27,6 +28,10 @@ class _BuyerAssistanceDetailScreenState
   bool _loading = true;
   bool _interestSent = false;
   String? _error;
+
+  /// The buyer's number is plan-gated on the list (BuyerListFilter.jsx); the
+  /// detail page has to honour the same gate or it is a free way round it.
+  bool _canCall = false;
 
   @override
   void initState() {
@@ -56,12 +61,21 @@ class _BuyerAssistanceDetailScreenState
 
       final session = context.read<SessionProvider>();
       if (session.isLoggedIn) {
-        unawaited(BuyerService.logView(
-          baId: widget.baId,
-          phoneNumber: session.phoneNumber!,
-        ));
         setState(() => _interestSent = buyer.interestedUserPhones
             .any((p) => Fmt.plainPhone(p) == session.phoneDigits));
+        final own = Fmt.plainPhone(buyer.phoneNumber) == session.phoneDigits;
+        final access =
+            own || await BuyerService.hasBuyerAccess(session.phoneNumber!);
+        if (!mounted) return;
+        setState(() => _canCall = access);
+        // Like the web, only a granted view is logged (it counts against
+        // the plan's view allowance).
+        if (access && !own) {
+          unawaited(BuyerService.logView(
+            baId: widget.baId,
+            phoneNumber: session.phoneNumber!,
+          ));
+        }
       }
     } catch (e) {
       if (!mounted) return;
@@ -248,7 +262,7 @@ class _BuyerAssistanceDetailScreenState
               const SizedBox(width: 10),
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: () => dialPhone(context, b.displayContact),
+                  onPressed: _callBuyer,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.tealDark,
                     side: const BorderSide(color: AppColors.tealSoft),
@@ -263,6 +277,23 @@ class _BuyerAssistanceDetailScreenState
         ),
       ],
     );
+  }
+
+  Future<void> _callBuyer() async {
+    if (!_canCall) {
+      final buy = await confirmDialog(
+        context,
+        title: 'Buyer contact locked',
+        message:
+            'Your current plan does not include buyer contact details. View the '
+            'Buyer Assistant plans?',
+        yes: 'View plans',
+        no: 'Not now',
+      );
+      if (buy && mounted) Navigator.pushNamed(context, AppRoutes.buyerPlans);
+      return;
+    }
+    await dialPhone(context, _buyer?.displayContact);
   }
 
   Widget _row(String label, String? value, IconData icon) {

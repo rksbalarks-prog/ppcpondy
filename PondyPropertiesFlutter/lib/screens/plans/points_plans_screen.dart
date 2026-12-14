@@ -108,6 +108,9 @@ class _PointsPlansScreenState extends State<PointsPlansScreen> {
         'amount': plan.amount.toString(),
         'phone': session.phoneDigits,
         'productinfo': '${plan.points} points',
+        // /payu/points-payment signs `points` into udf2 and credits exactly
+        // that on success — without it a paid order credited 0 points.
+        'points': plan.points,
       },
     ).then((_) {
       if (mounted) context.read<SessionProvider>().refreshPoints();

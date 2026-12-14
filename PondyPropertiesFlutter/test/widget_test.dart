@@ -56,7 +56,7 @@ void main() {
 
       expect(p.priceLabel, '45.00 Lakhs');
       expect(p.locationLine, 'Anna nagar, Pondicherry, Puducherry');
-      expect(p.coverPhotoUrl, 'https://ppcpondy.com/PPC/uploads/a.jpg');
+      expect(p.coverPhotoUrl, 'https://pondyproperty.com/PPC/uploads/a.jpg');
       expect(p.views, 12);
       expect(p.isOnDemand, isFalse);
     });
@@ -95,5 +95,10 @@ void main() {
 
     expect(find.text('Welcome Back'), findsOneWidget);
     expect(find.byType(MaterialApp), findsOneWidget);
+
+    // The login screen's "Pondy apps" tip waits 900 ms before it shows; let
+    // that timer run so the test does not end with it pending.
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
   });
 }

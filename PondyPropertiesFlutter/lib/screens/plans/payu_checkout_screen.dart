@@ -58,6 +58,8 @@ class _PayuCheckoutScreenState extends State<PayuCheckoutScreen> {
           'planName': _planName,
           'planId': '${widget.params['planId'] ?? ''}',
           'ppcId': '${widget.params['ppcId'] ?? ''}',
+          if (widget.params['points'] != null)
+            'points': widget.params['points'],
           'payustatususer': 'pay now',
         },
       );

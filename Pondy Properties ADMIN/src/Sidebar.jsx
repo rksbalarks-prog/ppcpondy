@@ -543,7 +543,7 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
           )}
 
           {/* ── PPC PROPERTY ── */}
-          {sectionVisible(["Search Property", "Pricing Info", "Add Property", "Bulk Upload Property", "Manage Property", "Approved Property", "PreApproved Property", "Pending Property", "Removed Property", "Expire Property", "Delete Properties", "Feature Property", "Paid Property", "Free Property", "Set Property Message", "Fetch All Address", "Get All Property Datas"]) && (
+          {sectionVisible(["Search Property", "Pricing Info", "Add Property", "Bulk Upload Property", "Adexpress Import", "Manage Property", "Approved Property", "PreApproved Property", "Pending Property", "Removed Property", "Expire Property", "Delete Properties", "Feature Property", "Paid Property", "Free Property", "Set Property Message", "Fetch All Address", "Get All Property Datas"]) && (
             <>
               <li className="p-3 mt-2 text-white" onClick={() => toggleSection("PPCProperty")}
                 style={{ borderRadius: "5px", background: "#8BC34A", cursor: "pointer" }}>

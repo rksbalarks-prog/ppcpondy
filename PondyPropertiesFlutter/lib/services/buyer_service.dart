@@ -1,4 +1,5 @@
 import '../core/api_client.dart';
+import '../core/formatters.dart';
 import '../models/buyer_assistance.dart';
 import '../models/misc_models.dart';
 import 'response_utils.dart';
@@ -28,11 +29,28 @@ class BuyerService {
   }
 
   /// The signed-in user's own requirements.
+  ///
+  /// The route matches `phoneNumber` exactly. The web saves the full
+  /// `+91XXXXXXXXXX` login number, while this app's form pre-fills the bare
+  /// 10 digits, so ask for both spellings and merge.
   static Future<List<BuyerAssistance>> fetchMine(String phoneNumber) async {
-    final body = await _api.get('/get-buyerAssistance', query: {
-      'phoneNumber': phoneNumber,
-    });
-    return _sorted(asList(body));
+    final rows = <Map<String, dynamic>>[];
+    final seen = <String>{};
+    for (final phone in _phoneSpellings(phoneNumber)) {
+      final body = await _api.get('/get-buyerAssistance', query: {
+        'phoneNumber': phone,
+      });
+      for (final row in asList(body)) {
+        final key = (row['_id'] ?? row['ba_id'] ?? row.hashCode).toString();
+        if (seen.add(key)) rows.add(row);
+      }
+    }
+    return _sorted(rows);
+  }
+
+  static List<String> _phoneSpellings(String phoneNumber) {
+    final digits = Fmt.plainPhone(phoneNumber);
+    return {phoneNumber, if (digits.isNotEmpty) digits}.toList();
   }
 
   static Future<BuyerAssistance?> fetchById(String baId) async {
@@ -48,11 +66,14 @@ class BuyerService {
   }
 
   static Future<int> countMine(String phoneNumber) async {
-    try {
-      return asCount(await _api.get('/count-buyerAssistance/$phoneNumber'));
-    } catch (_) {
-      return 0;
+    // Same two spellings as [fetchMine]; each record matches exactly one.
+    var total = 0;
+    for (final phone in _phoneSpellings(phoneNumber)) {
+      try {
+        total += asCount(await _api.get('/count-buyerAssistance/$phone'));
+      } catch (_) {}
     }
+    return total;
   }
 
   static Future<void> create(Map<String, dynamic> payload) =>
@@ -75,11 +96,22 @@ class BuyerService {
       });
 
   /// Interests this user has sent to buyer requirements.
+  ///
+  /// The route filters on `?phone=` (and, without it, returns EVERY user's
+  /// interests). POST /buyer-assistance-interests stores the bare 10 digits.
+  /// "None yet" is a 404.
   static Future<List<ActivityEntry>> fetchMyInterests(String phoneNumber) async {
-    final body = await _api.get('/buyer-assistance-interests-phone', query: {
-      'phoneNumber': phoneNumber,
-    });
-    return asList(body).map(ActivityEntry.fromJson).toList();
+    final phone = Fmt.plainPhone(phoneNumber);
+    if (phone.isEmpty) return const [];
+    try {
+      final body = await _api.get('/buyer-assistance-interests-phone', query: {
+        'phone': phone,
+      });
+      return asList(body).map(ActivityEntry.fromJson).toList();
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return const [];
+      rethrow;
+    }
   }
 
   /// Owner-side: who viewed my requirement.
@@ -116,15 +148,25 @@ class BuyerService {
   }
 
   /// Whether this user's plan lets them see buyer contact details.
+  ///
+  /// The route is a POST with `{ phoneNumber }` (a GET fell through to a
+  /// catch-all and 500'd, so access was always denied). Same gate as the
+  /// web's BuyerListFilter.jsx: has a property, has a paid plan, and still has
+  /// views left.
   static Future<bool> hasBuyerAccess(String phoneNumber) async {
     try {
-      final body = await _api.get('/check-user-access-buyer-assistance', query: {
+      final body = await _api.post('/check-user-access-buyer-assistance', data: {
         'phoneNumber': phoneNumber,
       });
       if (body is Map) {
-        final v = body['hasAccess'] ?? body['access'] ?? body['allowed'];
-        if (v is bool) return v;
-        if (v != null) return v.toString().toLowerCase() == 'true';
+        final remaining = body['remainingViews'];
+        final left = remaining is num
+            ? remaining
+            : (num.tryParse('${remaining ?? ''}') ?? 0);
+        return body['success'] == true &&
+            body['userHasProperty'] == true &&
+            body['userIsPaid'] == true &&
+            left > 0;
       }
     } catch (_) {}
     return false;

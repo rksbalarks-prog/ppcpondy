@@ -41,10 +41,13 @@ class _ContactUsScreenState extends State<ContactUsScreen> {
   }
 
   Future<void> _send() async {
+    // POST /contactUs rejects the form unless all four fields are filled.
     if (_name.text.trim().isEmpty ||
+        _email.text.trim().isEmpty ||
         _phone.text.trim().isEmpty ||
         _message.text.trim().isEmpty) {
-      showToast(context, 'Name, phone and message are required.', error: true);
+      showToast(context, 'Name, email, phone and message are required.',
+          error: true);
       return;
     }
     setState(() => _sending = true);

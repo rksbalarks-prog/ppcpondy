@@ -53,6 +53,21 @@ List<Map<String, dynamic>> asList(dynamic body, {String? preferKey}) {
         }
       }
     }
+    // Most PPC list routes wrap their rows under a one-off key
+    // (`interestRequestsData`, `propertiesData`, `contactRequestsData`,
+    // `expiredPlans`, `viewedUsers`, ...). Take the first list of objects.
+    for (final v in body.values) {
+      if (v is List && v.isNotEmpty && v.first is Map) return _mapify(v);
+    }
+    // A bare `{ message: ... }` / `{ success: false, ... }` envelope is an
+    // empty answer, not a record — never render it as a phantom row.
+    const envelopeKeys = {'message', 'success', 'status', 'error', 'msg'};
+    if (body.keys.any(envelopeKeys.contains) &&
+        !body.containsKey('_id') &&
+        !body.containsKey('ppcId') &&
+        !body.containsKey('ba_id')) {
+      return const [];
+    }
     // A single object response — treat it as a one-item list.
     if (body.isNotEmpty && body.values.any((v) => v is! List)) {
       return _mapify([body]);
@@ -96,6 +111,18 @@ int asCount(dynamic body) {
   if (body is Map) {
     for (final key in ['count', 'total', 'totalCount', 'length', 'result']) {
       final v = body[key];
+      if (v is num) return v.toInt();
+      if (v is String) {
+        final parsed = int.tryParse(v);
+        if (parsed != null) return parsed;
+      }
+    }
+    // Nearly every PPC count route names its own key: `interestBuyersCount`,
+    // `offersCount`, `expiredCount`, `totalPlansCount`, `totalMatches`, ...
+    for (final entry in body.entries) {
+      final k = entry.key.toString().toLowerCase();
+      if (!k.contains('count') && !k.startsWith('total')) continue;
+      final v = entry.value;
       if (v is num) return v.toInt();
       if (v is String) {
         final parsed = int.tryParse(v);

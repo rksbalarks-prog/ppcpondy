@@ -1,5 +1,7 @@
 import '../core/api_client.dart';
+import '../core/formatters.dart';
 import '../models/misc_models.dart';
+import 'buyer_service.dart';
 import 'response_utils.dart';
 
 /// Profile, notifications, plans, points and the Owner/Buyer menu counters.
@@ -24,8 +26,15 @@ class AccountService {
   }
 
   static Future<UserProfile> createProfile(UserProfile profile) async {
-    final json = asObject(await _api.post('/profile-create', data: profile.toJson()));
-    return json == null ? (profile..exists = true) : UserProfile.fromJson(json);
+    // Reply is `{ message, ProfileData: {...} }`; reading the envelope as the
+    // profile blanked the screen and left `mobile` empty for the next update.
+    final json = asObject(
+      await _api.post('/profile-create', data: profile.toJson()),
+      preferKey: 'ProfileData',
+    );
+    return (json == null || json['mobile'] == null)
+        ? (profile..exists = true)
+        : UserProfile.fromJson(json);
   }
 
   static Future<void> updateProfile(UserProfile profile) => _api.put(
@@ -302,7 +311,7 @@ class AccountService {
       'addressRequestsOwner': () => _count('/address-requests/count/owner/$p'),
 
       // Buyer menu (MY activity on other people's properties)
-      'myBuyerAssistance': () => _count('/count-buyerAssistance/$p'),
+      'myBuyerAssistance': () => BuyerService.countMine(p),
       'mySentInterest': () =>
           _count('/get-interest-sent-count', query: {'phoneNumber': p}),
       'myMatchedProperties': () =>
@@ -318,8 +327,10 @@ class AccountService {
       'myLastViewed': () => _count('/user-view-count/$p'),
       'myMostViewed': () =>
           _count('/get-most-viewed-properties-count', query: {'phoneNumber': p}),
+      // The route filters on `phone` (bare 10 digits, as POST stores it);
+      // without it the count is every user's interests.
       'myInterestSend': () => _count('/buyer-assistance-interests-phone/count',
-          query: {'phoneNumber': p}),
+          query: {'phone': Fmt.plainPhone(p)}),
       'mySoldOutReports': () =>
           _count('/get-soldout-owner-count', query: {'phoneNumber': p}),
       'myReports': () =>

@@ -134,8 +134,10 @@ class _BuyerAssistanceFormScreenState extends State<BuyerAssistanceFormScreen> {
       payload['pincode'] = payload['pinCode'];
 
       if (_isEdit) {
-        final baId = widget.existing!['ba_id']?.toString() ??
-            widget.existing!['_id']?.toString() ??
+        // PUT /update-buyerAssistance/:id is findByIdAndUpdate — Mongo _id
+        // first (the web sends `_id` too); the BA number made it 500.
+        final baId = widget.existing!['_id']?.toString() ??
+            widget.existing!['ba_id']?.toString() ??
             '';
         await BuyerService.update(baId, payload);
       } else {

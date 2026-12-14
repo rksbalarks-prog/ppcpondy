@@ -5,6 +5,12 @@ const AdminLogin = require('../Admin/AdminModel')
 
 const router = express.Router();
 
+// Two route sets share /profile/:x — one by Mongo _id, one by mobile — and the
+// first registered always won, so the admin "Get User Profile" page (which sends
+// _id) got 404 on Edit/Delete, and GET /profile/<mobile> hit a CastError. Each
+// handler now passes a parameter of the other shape on to the matching handler.
+const looksLikeObjectId = (v) => /^[0-9a-fA-F]{24}$/.test(String(v || ""));
+
 const multer = require("multer");
 
 // Configure file upload (multer)
@@ -137,7 +143,8 @@ router.get("/profiles", async (req, res) => {
 });
 
 // Get Profile by ID
-router.get("/profile/:id", async (req, res) => {
+router.get("/profile/:id", async (req, res, next) => {
+  if (!looksLikeObjectId(req.params.id)) return next(); // -> GET /profile/:mobile
   try {
     const profile = await ProfileData.findById(req.params.id);
     if (!profile) return res.status(404).json({ message: "Profile not found" });
@@ -179,7 +186,8 @@ router.get("/profile/mobile/:mobile", async (req, res) => {
   
 
 // 🟢 Update Profile by Mobile Number
-router.put("/profile/:mobile", async (req, res) => {
+router.put("/profile/:mobile", async (req, res, next) => {
+    if (looksLikeObjectId(req.params.mobile)) return next(); // -> PUT /profile/:id
     try {
       const { name, email, address } = req.body;
   
@@ -202,7 +210,8 @@ router.put("/profile/:mobile", async (req, res) => {
 
 
   // Delete Profile by Mobile Number
-  router.delete("/profile/:mobile", async (req, res) => {
+  router.delete("/profile/:mobile", async (req, res, next) => {
+    if (looksLikeObjectId(req.params.mobile)) return next(); // -> DELETE /profile/:id
     try {
       const deletedProfile = await ProfileData.findOneAndDelete({ mobile: req.params.mobile });
       if (!deletedProfile) return res.status(404).json({ message: "Profile not found" });

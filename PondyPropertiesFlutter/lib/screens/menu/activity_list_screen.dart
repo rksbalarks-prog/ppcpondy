@@ -1,4 +1,6 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api_client.dart';
@@ -90,11 +92,7 @@ class _ActivityListScreenState extends State<ActivityListScreen> {
     final removed = entry;
     setState(() => _items = _items.where((e) => e != entry).toList());
     try {
-      await ActivityService.softDelete(
-        feed,
-        session.phoneNumber!,
-        entry.id.isNotEmpty ? entry.id : (entry.ppcId ?? ''),
-      );
+      await ActivityService.softDelete(feed, session.phoneNumber!, entry);
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -122,11 +120,7 @@ class _ActivityListScreenState extends State<ActivityListScreen> {
   Future<void> _undo(ActivityEntry entry) async {
     final session = context.read<SessionProvider>();
     try {
-      await ActivityService.undoDelete(
-        _feed!,
-        session.phoneNumber!,
-        entry.id.isNotEmpty ? entry.id : (entry.ppcId ?? ''),
-      );
+      await ActivityService.undoDelete(_feed!, session.phoneNumber!, entry);
       await _load();
     } catch (e) {
       if (mounted) showToast(context, describeError(e), error: true);
@@ -134,8 +128,14 @@ class _ActivityListScreenState extends State<ActivityListScreen> {
   }
 
   Future<void> _respondToOffer(ActivityEntry entry, bool accept) async {
+    final ppcId = entry.ppcId, buyer = entry.phone;
+    if (ppcId == null || buyer == null) return;
     try {
-      await ActivityService.respondToOffer(offerId: entry.id, accept: accept);
+      await ActivityService.respondToOffer(
+        ppcId: ppcId,
+        buyerPhoneNumber: buyer,
+        accept: accept,
+      );
       if (!mounted) return;
       showToast(context, accept ? 'Offer accepted.' : 'Offer rejected.');
       await _load();
@@ -144,24 +144,32 @@ class _ActivityListScreenState extends State<ActivityListScreen> {
     }
   }
 
+  /// The server wants one picked photo for the requesting buyer (the web's
+  /// PhotoRequestBuyer.jsx upload), not a bare "send" ping.
   Future<void> _sendPhotos(ActivityEntry entry) async {
-    final session = context.read<SessionProvider>();
-    final ppcId = entry.ppcId;
-    if (ppcId == null) return;
+    final ppcId = entry.ppcId, buyer = entry.phone;
+    if (ppcId == null || buyer == null) return;
     try {
-      await ActivityService.sendPhotos(
-        phoneNumber: session.phoneNumber!,
+      final picked = await ImagePicker()
+          .pickImage(source: ImageSource.gallery, imageQuality: 70);
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      await ActivityService.sendPhoto(
         ppcId: ppcId,
+        requesterPhoneNumber: buyer,
+        photo: MultipartFile.fromBytes(bytes, filename: picked.name),
       );
-      if (mounted) showToast(context, 'Photos sent to the buyer.');
+      if (mounted) showToast(context, 'Photo sent to the buyer.');
     } catch (e) {
       if (mounted) showToast(context, describeError(e), error: true);
     }
   }
 
   Future<void> _sendAddress(ActivityEntry entry) async {
+    final ppcId = entry.ppcId;
+    if (ppcId == null) return;
     try {
-      await ActivityService.sendAddress(entry.id);
+      await ActivityService.sendAddress(ppcId);
       if (mounted) showToast(context, 'Address shared.');
     } catch (e) {
       if (mounted) showToast(context, describeError(e), error: true);
@@ -311,7 +319,7 @@ class _ActivityListScreenState extends State<ActivityListScreen> {
           const SizedBox(height: 6),
           Row(
             children: [
-              if (entry.phone != null)
+              if (entry.phone != null && !_isSelf(entry.phone))
                 TextButton.icon(
                   onPressed: () => dialPhone(context, entry.phone),
                   style: TextButton.styleFrom(
@@ -340,6 +348,11 @@ class _ActivityListScreenState extends State<ActivityListScreen> {
       ),
     );
   }
+
+  /// Buyer-menu rows echo the user's own number back; no point dialling it.
+  bool _isSelf(String? phone) =>
+      Fmt.plainPhone(phone) ==
+      Fmt.plainPhone(context.read<SessionProvider>().phoneNumber);
 
   String _titleFor(ActivityEntry entry, Property? property) {
     if (entry.name != null) return entry.name!;
@@ -378,7 +391,7 @@ class _ActivityListScreenState extends State<ActivityListScreen> {
               visualDensity: VisualDensity.compact,
             ),
             icon: const Icon(Icons.send, size: 14),
-            label: const Text('Send photos', style: TextStyle(fontSize: 12)),
+            label: const Text('Send photo', style: TextStyle(fontSize: 12)),
           ),
         ];
       case 'addressRequestsOwner':

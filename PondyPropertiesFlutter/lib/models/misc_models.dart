@@ -218,6 +218,7 @@ class ActivityEntry {
     for (final key in [
       'phoneNumber',
       'buyerPhoneNumber',
+      'requesterPhoneNumber', // photo / address requests
       'ownerPhoneNumber',
       'postedPhoneNumber',
       'interestedPhoneNumber',
@@ -267,7 +268,11 @@ class ActivityEntry {
   }
 
   num? get offerAmount {
-    final v = raw['offerPrice'] ?? raw['offerAmount'] ?? raw['amount'];
+    // OfferRouter list rows carry `offeredPrice`.
+    final v = raw['offeredPrice'] ??
+        raw['offerPrice'] ??
+        raw['offerAmount'] ??
+        raw['amount'];
     if (v == null) return null;
     if (v is num) return v;
     return num.tryParse(v.toString().replaceAll(RegExp(r'[^0-9.]'), ''));

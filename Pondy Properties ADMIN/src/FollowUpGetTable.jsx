@@ -98,7 +98,8 @@ const FollowUpGetTable = () => {
       const propertiesMap = {};
       if (res.data.users && Array.isArray(res.data.users)) {
         res.data.users.forEach((property) => {
-          propertiesMap[property.rentId] = property.status;
+          // Pondy Property keys properties by ppcId (rentId is Rent Pondy's).
+          if (property.ppcId != null) propertiesMap[String(property.ppcId)] = property.status;
         });
       }
       setProperties(propertiesMap);
@@ -107,25 +108,11 @@ const FollowUpGetTable = () => {
     }
   };
 
-  // Fetch pending properties to check status
+  // Pending properties. /properties/pending-rent is a Rent Pondy route that
+  // does not exist here (404 on every load); "incomplete" status from
+  // /fetch-alls-datas-all already shows as PE below, so nothing else to fetch.
   const fetchPendingProperties = async () => {
-    try {
-      const res = await axios.get(
-        `${process.env.REACT_APP_API_URL}/properties/pending-rent`,
-      );
-      const pendingIds = [];
-      if (res.data.users && Array.isArray(res.data.users)) {
-        res.data.users.forEach((property) => {
-          if (property.rentId) {
-            pendingIds.push(String(property.rentId));
-          }
-        });
-      }
-      console.log("Pending Rent IDs:", pendingIds);
-      setPendingRentIds(pendingIds);
-    } catch (error) {
-      console.error("Error fetching pending properties:", error);
-    }
+    setPendingRentIds([]);
   };
 
   // Initial load
@@ -529,7 +516,7 @@ const FollowUpGetTable = () => {
       return { code, backgroundColor, textColor };
     }
 
-    const status = properties[rentId];
+    const status = properties[String(rentId)];
 
     if (status) {
       switch (status.toLowerCase()) {
@@ -737,7 +724,7 @@ const FollowUpGetTable = () => {
                 )
                 .map((item, index) => {
                   const { code, backgroundColor, textColor } =
-                    getPropertyStatusDisplay(item.rentId);
+                    getPropertyStatusDisplay(item.ppcId);
                   return (
                     <tr key={item._id} className="text-center">
                       <td>{index + 1}</td>
@@ -941,7 +928,7 @@ const FollowUpGetTable = () => {
                 )
                 .map((item, index) => {
                   const { code, backgroundColor, textColor } =
-                    getPropertyStatusDisplay(item.rentId);
+                    getPropertyStatusDisplay(item.ppcId);
                   return (
                     <tr
                       key={item._id}

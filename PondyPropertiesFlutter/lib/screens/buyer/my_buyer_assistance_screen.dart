@@ -73,7 +73,9 @@ class _MyBuyerAssistanceScreenState extends State<MyBuyerAssistanceScreen> {
     );
     if (!ok) return;
     try {
-      await BuyerService.remove(b.baId);
+      // DELETE /delete-buyerAssistance/:id is findByIdAndDelete — it needs the
+      // Mongo _id; the numeric BA number made the server 500.
+      await BuyerService.remove(b.id.isNotEmpty ? b.id : b.baId);
       if (!mounted) return;
       setState(() => _items = _items.where((x) => x.baId != b.baId).toList());
       showToast(context, 'Requirement deleted.');

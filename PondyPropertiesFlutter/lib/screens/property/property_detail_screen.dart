@@ -353,7 +353,9 @@ Pondy Property Team'''));
         ppcId: widget.ppcId,
       ),
       onStatus: (status) {
-        if (status == 'soldOut') {
+        // A repeat report is a 400 (thrown); success comes back as
+        // `status: 'active'`, so anything but alreadyReported is a success.
+        if (status != 'alreadyReported') {
           _setFlag('soldOutReported', true, () => _soldOutReported = true);
           return 'Property reported as sold out.';
         }

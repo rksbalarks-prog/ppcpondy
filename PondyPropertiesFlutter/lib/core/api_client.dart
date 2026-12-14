@@ -76,6 +76,16 @@ class ApiClient {
     return _unwrap(res);
   }
 
+  /// Multipart PUT (owner answering a photo request with a picture).
+  Future<dynamic> putMultipart(String path, FormData form) async {
+    final res = await _dio.put(
+      path,
+      data: form,
+      options: Options(contentType: 'multipart/form-data'),
+    );
+    return _unwrap(res);
+  }
+
   dynamic _unwrap(Response res) {
     final status = res.statusCode ?? 0;
     if (status >= 200 && status < 300) return res.data;

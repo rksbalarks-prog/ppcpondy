@@ -1345,19 +1345,23 @@ router.put("/update-status-buyer-assistance/:id", async (req, res) => {
       return res.status(400).json({ message: "Status and user phone number are required" });
     }
 
-    if (!["buyer-assistance-interest"].includes(ba_status)) {
+    // This is the copy Express runs (a second, unreachable copy further down had
+    // the intended behaviour). Same statuses as that copy, and $addToSet so a new
+    // interested buyer no longer wipes the earlier ones (interestedUserPhone is
+    // an array). 14 Dec 2026.
+    if (!["buyer-assistance-interest", "remove-assistance-interest"].includes(ba_status)) {
       return res.status(400).json({ message: "Invalid status value" });
     }
 
     // ✅ Normalize phone number (Remove non-digits & keep last 10 digits)
     let normalizedUserPhone = userPhoneNumber.replace(/\D/g, "").slice(-10);
 
-    // ✅ Update Buyer Assistance status and store user phone number
+    // ✅ Update Buyer Assistance status and add the user phone number (no duplicates)
     const updatedAssistance = await BuyerAssistance.findByIdAndUpdate(
       id,
       {
         ba_status,
-        interestedUserPhone: normalizedUserPhone, // Store user phone number
+        $addToSet: { interestedUserPhone: normalizedUserPhone },
       },
       { new: true }
     );
@@ -1396,8 +1400,12 @@ router.get("/buyer-assistance-interests", async (req, res) => {
 
 
 
-router.get("/fetch-buyerAssistance/:ba_id", async (req, res) => {
+router.get("/fetch-buyerAssistance/:ba_id", async (req, res, next) => {
   const { ba_id } = req.params;
+
+  // A Mongo _id goes on to the GET /fetch-buyerAssistance/:id copy further down
+  // (this one is registered first and used to 500 on the Number cast).
+  if (/^[0-9a-fA-F]{24}$/.test(String(ba_id))) return next();
 
   if (!ba_id) {
     return res.status(400).json({ message: "BA ID is required" });
@@ -3174,7 +3182,11 @@ router.delete("/delete-buyer-assistance/:id", async (req, res) => {
 
 
 // ✅ API to Undo Delete (Restore Buyer Assistance)
-router.put("/undo-delete-buyer-assistance/:id", async (req, res) => {
+router.put("/undo-delete-buyer-assistance/:id", async (req, res, next) => {
+  // A numeric ba_id (admin Pending / Removed Buyer Assistant pages send one) goes
+  // on to the PUT /undo-delete-buyer-assistance/:ba_id copy below — this one is
+  // registered first and used to 500 on the ObjectId cast.
+  if (!/^[0-9a-fA-F]{24}$/.test(String(req.params.id))) return next();
   try {
     const { id } = req.params;
 

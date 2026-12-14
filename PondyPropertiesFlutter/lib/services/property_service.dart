@@ -168,6 +168,10 @@ class PropertyService {
           final v = row[key];
           if (v is List) {
             urls.addAll(v.map(Fmt.mediaUrl).whereType<String>());
+          } else if (v is Map) {
+            // `{ video: { ppcId, video: 'uploads/x.mp4' } }`
+            final url = Fmt.mediaUrl(v['video'] ?? v['url'] ?? v['path']);
+            if (url != null) urls.add(url);
           } else {
             final url = Fmt.mediaUrl(v);
             if (url != null) urls.add(url);
@@ -265,8 +269,10 @@ class PropertyService {
     required String phoneNumber,
     required String ppcId,
   }) =>
+      // PhotoRequestRouter reads { ppcId, requesterPhoneNumber } (as the web
+      // DetailProperty.jsx sends); `phoneNumber` got a 400.
       _api.post('/photo-request', data: {
-        'phoneNumber': phoneNumber,
+        'requesterPhoneNumber': phoneNumber,
         'ppcId': ppcId,
       });
 
@@ -274,8 +280,9 @@ class PropertyService {
     required String phoneNumber,
     required String ppcId,
   }) =>
+      // Route reads { ppcId, requesterPhoneNumber }, same as the web.
       _api.post('/request-address', data: {
-        'phoneNumber': phoneNumber,
+        'requesterPhoneNumber': phoneNumber,
         'ppcId': ppcId,
       });
 
@@ -287,7 +294,8 @@ class PropertyService {
       _api.post('/offer', data: {
         'phoneNumber': phoneNumber,
         'ppcId': ppcId,
-        'offerPrice': amount,
+        // OfferRouter POST /offer reads `price` (400 without it).
+        'price': amount,
       });
 
   /// Records that the buyer tapped the owner's number, immediately before the
@@ -321,19 +329,19 @@ class PropertyService {
 
   /// Listings belonging to the signed-in user, with their plan/payment state.
   static Future<List<Property>> fetchMyProperties(String phoneNumber) async {
-    final body = await _api.get(
-      '/fetch-status-with-payment',
-      query: {'phoneNumber': phoneNumber},
-    );
+    final body = await _emptyOn404(() => _api.get(
+          '/fetch-status-with-payment',
+          query: {'phoneNumber': phoneNumber},
+        ));
     return _sorted(asList(body));
   }
 
   /// Soft-deleted listings ("Removed Property").
   static Future<List<Property>> fetchRemovedProperties(String phoneNumber) async {
-    final body = await _api.get(
-      '/fetch-delete-status',
-      query: {'phoneNumber': phoneNumber},
-    );
+    final body = await _emptyOn404(() => _api.get(
+          '/fetch-delete-status',
+          query: {'phoneNumber': phoneNumber},
+        ));
     return _sorted(asList(body));
   }
 
@@ -465,6 +473,17 @@ class PropertyService {
   }
 
   // ───────────────────── helpers ─────────────────────
+
+  /// These list routes answer "nothing yet" with a 404 + message; show the
+  /// empty state for that instead of an error screen.
+  static Future<dynamic> _emptyOn404(Future<dynamic> Function() call) async {
+    try {
+      return await call();
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return const [];
+      rethrow;
+    }
+  }
 
   static List<Property> _sorted(List<Map<String, dynamic>> rows) {
     final items = rows.map(Property.fromJson).toList();

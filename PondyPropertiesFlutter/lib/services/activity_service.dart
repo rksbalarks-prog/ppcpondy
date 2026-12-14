@@ -1,3 +1,6 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../core/api_client.dart';
 import '../models/misc_models.dart';
 import 'response_utils.dart';
@@ -24,6 +27,7 @@ class ActivityFeed {
     this.deletePath,
     this.undoPath,
     this.emptyText,
+    this.phonesKey,
   });
 
   final String key;
@@ -38,15 +42,25 @@ class ActivityFeed {
   /// True when the phone number goes in the path instead of the query.
   final bool pathParam;
 
-  /// Soft-delete / undo templates; `{phone}` and `{id}` are substituted.
+  /// Soft-delete / undo templates (all PUT, like the web). Substituted:
+  /// `{phone}` = signed-in user, `{ppcId}` = the row's property,
+  /// `{who}` = the other party on the row (the buyer, on Owner-menu lists).
   final String? deletePath;
   final String? undoPath;
 
   final String? emptyText;
 
-  String resolve(String template, String phone, {String? id}) => template
-      .replaceAll('{phone}', phone)
-      .replaceAll('{id}', id ?? '');
+  /// Owner-menu routes answer ONE row per property with the buyers' numbers in
+  /// a list field (`interestedUsers`, `favoritedUsersPhoneNumbers`, ...). The
+  /// rows are expanded to one entry per buyer so each can be called/removed.
+  final String? phonesKey;
+
+  String resolve(String template, String phone,
+          {String? ppcId, String? who}) =>
+      template
+          .replaceAll('{phone}', Uri.encodeComponent(phone))
+          .replaceAll('{ppcId}', Uri.encodeComponent(ppcId ?? ''))
+          .replaceAll('{who}', Uri.encodeComponent(who ?? ''));
 }
 
 /// Loads the Owner-menu / Buyer-menu activity lists.
@@ -55,6 +69,11 @@ class ActivityService {
 
   static final _api = ApiClient.instance;
 
+  // Remove/undo is only wired where the server's PUT /<x>/delete route edits
+  // the request record itself. The interest / help / sold-out / report delete
+  // routes also rewrite the WHOLE PROPERTY's status ("delete" or "active")
+  // when the last request goes, so they are deliberately not offered here.
+
   /// Owner menu — people who acted on the signed-in user's properties.
   static const List<ActivityFeed> ownerFeeds = [
     ActivityFeed(
@@ -62,8 +81,7 @@ class ActivityService {
       title: 'Interested Buyers',
       path: '/get-interest-buyers',
       queryKey: 'postedPhoneNumber',
-      deletePath: '/interest/delete/{phone}/{id}',
-      undoPath: '/interest/undo/{phone}/{id}',
+      phonesKey: 'interestedUsers',
       emptyText: 'No buyer has sent you interest yet.',
     ),
     ActivityFeed(
@@ -77,8 +95,8 @@ class ActivityService {
       title: 'Offers From Buyers',
       path: '/offers/buyer/{phone}',
       pathParam: true,
-      deletePath: '/offers/delete/{phone}/{id}',
-      undoPath: '/offers/undo/{phone}/{id}',
+      deletePath: '/offers/delete/{ppcId}/{who}',
+      undoPath: '/offers/undo/{ppcId}/{who}',
       emptyText: 'No offers received yet.',
     ),
     ActivityFeed(
@@ -86,6 +104,7 @@ class ActivityService {
       title: 'Contacted Buyers',
       path: '/get-contact-buyer',
       queryKey: 'postedPhoneNumber',
+      phonesKey: 'contactRequestersPhoneNumbers',
       emptyText: 'No buyer has viewed your contact details yet.',
     ),
     ActivityFeed(
@@ -93,8 +112,8 @@ class ActivityService {
       title: 'Photo Requested Buyers',
       path: '/photo-requests/buyer/{phone}',
       pathParam: true,
-      deletePath: '/photo-requests/delete/{phone}/{id}',
-      undoPath: '/photo-requests/undo/{phone}/{id}',
+      deletePath: '/photo-requests/delete/{ppcId}/{who}',
+      undoPath: '/photo-requests/undo/{ppcId}/{who}',
       emptyText: 'No photo requests received.',
     ),
     ActivityFeed(
@@ -102,8 +121,9 @@ class ActivityService {
       title: 'Shortlisted Buyers',
       path: '/get-favorite-buyer',
       queryKey: 'postedPhoneNumber',
-      deletePath: '/favorite/delete/{phone}/{id}',
-      undoPath: '/favorite/undo/{phone}/{id}',
+      phonesKey: 'favoritedUsersPhoneNumbers',
+      deletePath: '/favorite/delete/{ppcId}/{who}',
+      undoPath: '/favorite/undo/{ppcId}/{who}',
       emptyText: 'No buyer has shortlisted your properties yet.',
     ),
     ActivityFeed(
@@ -117,8 +137,7 @@ class ActivityService {
       title: 'Sold-Out Reports',
       path: '/get-soldout-buyer',
       queryKey: 'postedPhoneNumber',
-      deletePath: '/soldout/delete/{phone}/{id}',
-      undoPath: '/soldout/undo/{phone}/{id}',
+      phonesKey: 'soldOutRequestersPhoneNumbers',
       emptyText: 'No sold-out reports.',
     ),
     ActivityFeed(
@@ -126,8 +145,7 @@ class ActivityService {
       title: 'Reported By Buyers',
       path: '/get-reportproperty-buyer',
       queryKey: 'postedPhoneNumber',
-      deletePath: '/reportproperty/delete/{phone}/{id}',
-      undoPath: '/reportproperty/undo/{phone}/{id}',
+      phonesKey: 'reportPropertyRequestersPhoneNumbers',
       emptyText: 'No reports on your properties.',
     ),
     ActivityFeed(
@@ -135,17 +153,19 @@ class ActivityService {
       title: 'Help Requests From Buyers',
       path: '/get-help-as-buyer',
       queryKey: 'postedPhoneNumber',
-      deletePath: '/help/delete/{phone}/{id}',
-      undoPath: '/help/undo/{phone}/{id}',
+      phonesKey: 'helpRequestersPhoneNumbers',
       emptyText: 'No help requests received.',
     ),
+    // NB the address routes are named the other way round from the rest:
+    // /address-requests/buyer/:phone = requests on MY properties (web
+    // AddressRequestBuyer.jsx, "Address Requested Buyers").
     ActivityFeed(
       key: 'addressRequestsOwner',
       title: 'Address Requests',
-      path: '/address-requests/owner/{phone}',
+      path: '/address-requests/buyer/{phone}',
       pathParam: true,
-      deletePath: '/address-requests/delete/{id}',
-      undoPath: '/address-requests/undo/{id}',
+      deletePath: '/address-requests/delete/{ppcId}',
+      undoPath: '/address-requests/undo/{ppcId}',
       emptyText: 'No address requests received.',
     ),
   ];
@@ -156,8 +176,6 @@ class ActivityService {
       key: 'mySentInterest',
       title: 'My Sent Interest',
       path: '/get-interest-owner',
-      deletePath: '/interest/delete/{phone}/{id}',
-      undoPath: '/interest/undo/{phone}/{id}',
       emptyText: "You haven't sent interest to any property yet.",
     ),
     ActivityFeed(
@@ -171,8 +189,8 @@ class ActivityService {
       title: 'My Photo Requests',
       path: '/photo-requests/owner/{phone}',
       pathParam: true,
-      deletePath: '/photo-requests/delete/{phone}/{id}',
-      undoPath: '/photo-requests/undo/{phone}/{id}',
+      deletePath: '/photo-requests/delete/{ppcId}/{phone}',
+      undoPath: '/photo-requests/undo/{ppcId}/{phone}',
       emptyText: "You haven't requested photos yet.",
     ),
     ActivityFeed(
@@ -186,24 +204,25 @@ class ActivityService {
       title: 'My Offers',
       path: '/offers/owner/{phone}',
       pathParam: true,
-      deletePath: '/offers/delete/{phone}/{id}',
-      undoPath: '/offers/undo/{phone}/{id}',
+      deletePath: '/offers/delete/{ppcId}/{phone}',
+      undoPath: '/offers/undo/{ppcId}/{phone}',
       emptyText: "You haven't made any offers yet.",
     ),
     ActivityFeed(
       key: 'myShortlist',
       title: 'My Shortlisted Properties',
       path: '/get-favorite-owner',
-      deletePath: '/favorite/delete/{phone}/{id}',
-      undoPath: '/favorite/undo/{phone}/{id}',
+      deletePath: '/favorite/delete/{ppcId}/{phone}',
+      undoPath: '/favorite/undo/{ppcId}/{phone}',
       emptyText: 'Your shortlist is empty.',
     ),
     ActivityFeed(
       key: 'myShortlistRemoved',
       title: 'Removed From Shortlist',
-      path: '/get-favorite-owner',
-      deletePath: '/favoriteRemoved/delete/{phone}/{id}',
-      undoPath: '/favoriteRemoved/undo/{phone}/{id}',
+      // Web FavoriteRemovedOwner.jsx; this used to re-list the live shortlist.
+      path: '/remove-favorite-owner',
+      deletePath: '/favoriteRemoved/delete/{ppcId}/{phone}',
+      undoPath: '/favoriteRemoved/undo/{ppcId}/{phone}',
       emptyText: 'Nothing removed from your shortlist.',
     ),
     // "My Last Viewed" and "My Most Viewed" return whole property documents, so
@@ -213,42 +232,38 @@ class ActivityService {
       key: 'mySoldOutReports',
       title: 'My Sold-Out Reports',
       path: '/get-soldOut-owner',
-      deletePath: '/soldout/delete/{phone}/{id}',
-      undoPath: '/soldout/undo/{phone}/{id}',
       emptyText: "You haven't reported any property as sold out.",
     ),
     ActivityFeed(
       key: 'myReports',
       title: 'My Reported Properties',
       path: '/get-reportProperty-owner',
-      deletePath: '/reportproperty/delete/{phone}/{id}',
-      undoPath: '/reportproperty/undo/{phone}/{id}',
       emptyText: "You haven't reported any property.",
     ),
     ActivityFeed(
       key: 'myHelpRequests',
       title: 'My Help Requests',
       path: '/get-help-as-owner',
-      deletePath: '/help/delete/{phone}/{id}',
-      undoPath: '/help/undo/{phone}/{id}',
       emptyText: "You haven't requested help yet.",
     ),
+    // The /user-call/* routes do not exist on the PPC server (the web's
+    // MyCalledList.jsx 404s too); the list shows its empty state until they do.
     ActivityFeed(
       key: 'myCalls',
       title: 'My Called List',
       path: '/user-call/property-owner/{phone}',
       pathParam: true,
-      deletePath: '/user-call/soft-delete/{id}',
-      undoPath: '/user-call/undo-delete/{id}',
       emptyText: "You haven't called any owner yet.",
     ),
+    // /address-requests/owner/:phone = requests I sent (web
+    // AddressRequestOwner.jsx, "My Address Requests").
     ActivityFeed(
       key: 'addressRequestsBuyer',
       title: 'My Address Requests',
-      path: '/address-requests/buyer/{phone}',
+      path: '/address-requests/owner/{phone}',
       pathParam: true,
-      deletePath: '/address-requests/delete/{id}',
-      undoPath: '/address-requests/undo/{id}',
+      deletePath: '/address-requests/delete/{ppcId}',
+      undoPath: '/address-requests/undo/{ppcId}',
       emptyText: "You haven't requested any address.",
     ),
   ];
@@ -264,50 +279,108 @@ class ActivityService {
     ActivityFeed feed,
     String phoneNumber,
   ) async {
-    final body = feed.pathParam
-        ? await _api.get(feed.resolve(feed.path, phoneNumber))
-        : await _api.get(feed.path, query: {feed.queryKey: phoneNumber});
-    return asList(body).map(ActivityEntry.fromJson).toList();
+    dynamic body;
+    try {
+      body = feed.pathParam
+          ? await _api.get(feed.resolve(feed.path, phoneNumber))
+          : await _api.get(feed.path, query: {feed.queryKey: phoneNumber});
+    } on ApiException catch (e) {
+      // Every one of these routes answers "nothing yet" with a 404.
+      if (e.statusCode == 404) return const [];
+      rethrow;
+    }
+    return expand(feed, asList(body)).map(ActivityEntry.fromJson).toList();
+  }
+
+  /// Flatten the per-property aggregate rows into one row per buyer/view.
+  @visibleForTesting
+  static List<Map<String, dynamic>> expand(
+    ActivityFeed feed,
+    List<Map<String, dynamic>> rows,
+  ) {
+    final out = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      // /property-buyer-viewed: { viewerPhoneNumber, viewedProperties: [...] }
+      final viewed = row['viewedProperties'];
+      if (viewed is List) {
+        for (final v in viewed.whereType<Map>()) {
+          out.add({
+            ...Map<String, dynamic>.from(v),
+            'phoneNumber': row['viewerPhoneNumber'],
+          });
+        }
+        continue;
+      }
+      final key = feed.phonesKey;
+      final phones = key == null ? null : row[key];
+      if (phones is List) {
+        for (final p in phones) {
+          final phone = (p is Map ? p['phoneNumber'] : p)?.toString().trim();
+          if (phone == null || phone.isEmpty || phone == 'undefined') continue;
+          out.add({...row, 'phoneNumber': phone});
+        }
+        continue;
+      }
+      out.add(row);
+    }
+    return out;
   }
 
   static Future<void> softDelete(
     ActivityFeed feed,
     String phoneNumber,
-    String id,
+    ActivityEntry entry,
   ) async {
     final path = feed.deletePath;
     if (path == null) return;
-    await _api.delete(feed.resolve(path, phoneNumber, id: id));
+    await _api.put(feed.resolve(path, phoneNumber,
+        ppcId: entry.ppcId, who: entry.phone));
   }
 
   static Future<void> undoDelete(
     ActivityFeed feed,
     String phoneNumber,
-    String id,
+    ActivityEntry entry,
   ) async {
     final path = feed.undoPath;
     if (path == null) return;
-    await _api.put(feed.resolve(path, phoneNumber, id: id));
+    await _api.put(feed.resolve(path, phoneNumber,
+        ppcId: entry.ppcId, who: entry.phone));
   }
 
-  /// Accept / reject an offer (Offers From Buyers).
+  /// Accept / reject an offer (Offers From Buyers): PUT with
+  /// `{ ppcId, buyerPhoneNumber }`, as OfferBuyer.jsx does.
   static Future<void> respondToOffer({
-    required String offerId,
+    required String ppcId,
+    required String buyerPhoneNumber,
     required bool accept,
   }) =>
-      _api.post(accept ? '/accept-offer' : '/reject-offer', data: {'offerId': offerId});
+      _api.put(accept ? '/accept-offer' : '/reject-offer', data: {
+        'ppcId': ppcId,
+        'buyerPhoneNumber': buyerPhoneNumber,
+      });
 
-  /// Owner sending photos in response to a request.
-  static Future<void> sendPhotos({
-    required String phoneNumber,
+  /// Owner answering a photo request: PUT multipart `photo` to
+  /// /photos/send/:ppcId/:requesterPhoneNumber (PhotoRequestBuyer.jsx).
+  static Future<void> sendPhoto({
     required String ppcId,
+    required String requesterPhoneNumber,
+    required MultipartFile photo,
   }) =>
-      _api.post('/photos/send/$phoneNumber/$ppcId');
+      _api.putMultipart(
+        '/photos/send/${Uri.encodeComponent(ppcId)}/'
+        '${Uri.encodeComponent(requesterPhoneNumber)}',
+        FormData.fromMap({'photo': photo}),
+      );
 
-  static Future<void> rejectPhotoRequest(String requestId) =>
-      _api.put('/photo-requests/reject/$requestId');
+  static Future<void> rejectPhotoRequest({
+    required String ppcId,
+    required String requesterPhoneNumber,
+  }) =>
+      _api.put('/photo-requests/reject/${Uri.encodeComponent(ppcId)}',
+          data: {'requesterPhoneNumber': requesterPhoneNumber});
 
-  /// Owner sharing the address after an address request.
-  static Future<void> sendAddress(String requestId) =>
-      _api.put('/address-requests/send/$requestId');
+  /// Owner sharing the address after an address request (keyed by ppcId).
+  static Future<void> sendAddress(String ppcId) =>
+      _api.put('/address-requests/send/${Uri.encodeComponent(ppcId)}');
 }

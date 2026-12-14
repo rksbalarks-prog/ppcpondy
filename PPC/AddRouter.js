@@ -15183,7 +15183,32 @@ router.get('/get-user-activity-count', async (req, res) => {
 
 // POST /api/user-views/set-limit
 router.post("/set-limit", async (req, res) => {
-  const { phoneNumber, viewLimitPerDay } = req.body;
+  const { phoneNumber, viewLimitPerDay, phoneNumbers } = req.body;
+
+  // Admin Business Statics > Daily Usage sends { phoneNumbers: [...] } (a list).
+  // The single { phoneNumber } form below is unchanged.
+  if (!phoneNumber && Array.isArray(phoneNumbers)) {
+    const cleaned = [...new Set(phoneNumbers.map((n) => String(n || "").replace(/\D/g, "").slice(-10)).filter((n) => n.length === 10))];
+    if (!cleaned.length || typeof viewLimitPerDay !== "number") {
+      return res.status(400).json({ success: false, message: "Invalid input." });
+    }
+    try {
+      const result = await UserViewsModel.bulkWrite(cleaned.map((p) => ({
+        updateOne: { filter: { phoneNumber: p }, update: { $set: { viewLimitPerDay } }, upsert: true },
+      })));
+      return res.status(200).json({
+        success: true,
+        message: `View limit set to ${viewLimitPerDay} for ${cleaned.length} phone number(s).`,
+        totalApplied: cleaned.length,
+        updatedExisting: result.matchedCount,
+        newlyCreated: result.upsertedCount,
+        phoneNumbers: cleaned,
+      });
+    } catch (err) {
+      console.error("Error setting limits:", err);
+      return res.status(500).json({ success: false, message: "Server error." });
+    }
+  }
 
   if (!phoneNumber || typeof viewLimitPerDay !== "number") {
     return res.status(400).json({ success: false, message: "Invalid input." });
@@ -15210,7 +15235,39 @@ router.post("/set-limit", async (req, res) => {
 
 // Admin API to set contact limit for a user
 router.post("/set-contact-limit", async (req, res) => {
-  const { phoneNumber, contactLimitPerDay } = req.body;
+  const { phoneNumber, contactLimitPerDay, phoneNumbers } = req.body;
+
+  // Admin Business Statics > Contact Usage sends { phoneNumbers: [...] } (a list).
+  // The single { phoneNumber } form below is unchanged.
+  if (!phoneNumber && Array.isArray(phoneNumbers)) {
+    const cleaned = [...new Set(phoneNumbers.map((n) => String(n || "").replace(/\D/g, "").slice(-10)).filter((n) => n.length === 10))];
+    if (!cleaned.length || typeof contactLimitPerDay !== "number") {
+      return res.status(400).json({
+        success: false,
+        message: "Phone numbers and numeric contactLimitPerDay are required.",
+      });
+    }
+    try {
+      const result = await UserViewsModel.bulkWrite(cleaned.map((p) => ({
+        updateOne: { filter: { phoneNumber: p }, update: { $set: { contactLimitPerDay } }, upsert: true },
+      })));
+      return res.status(200).json({
+        success: true,
+        message: `Contact limit set to ${contactLimitPerDay} for ${cleaned.length} phone number(s).`,
+        totalApplied: cleaned.length,
+        updatedExisting: result.matchedCount,
+        newlyCreated: result.upsertedCount,
+        phoneNumbers: cleaned,
+      });
+    } catch (error) {
+      console.error("Set contact limit error:", error);
+      return res.status(500).json({
+        success: false,
+        message: "Server error while setting contact limit.",
+        error: error.message,
+      });
+    }
+  }
 
   // Validate input
   if (!phoneNumber || typeof contactLimitPerDay !== "number") {
@@ -17544,6 +17601,291 @@ router.post('/bulk-upload-revert', async (req, res) => {
     });
   } catch (error) {
     return res.status(500).json({ message: 'Revert failed.', error: error.message });
+  }
+});
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Admin-panel read routes that the admin pages already call but that were never
+// added to this backend (the pages were ported from Rent Pondy). Without them the
+// request fell through to SingleSendRouter's catch-all GET "/:id" and answered
+// 500 (ObjectId cast). Pages: Office Setup > State/District/City/Area, Lead Menu
+// > Property Loan Lead / Help Loan Lead, Business Support > All Views Datas,
+// Dashboard > Details Daily Report. Read-only; new paths only (14 Dec 2026).
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Active properties per place (Office Setup > State / District / City / Area).
+const activePlaceRoute = (field) => async (req, res) => {
+  try {
+    const projection = { ppcId: 1, phoneNumber: 1, status: 1, state: 1, _id: 0 };
+    projection[field] = 1;
+    const properties = await AddModel.find(
+      {
+        status: 'active',
+        isDeleted: { $ne: true },
+        ppcId: { $exists: true, $ne: null },
+        phoneNumber: { $exists: true, $ne: null },
+        [field]: { $exists: true, $ne: '' },
+      },
+      projection
+    ).lean();
+    res.status(200).json({ data: properties });
+  } catch (error) {
+    console.error(`Error fetching active properties by ${field}:`, error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+router.get('/active-properties-state', activePlaceRoute('state'));
+router.get('/active-properties-district', activePlaceRoute('district'));
+router.get('/active-properties-city', activePlaceRoute('city'));
+router.get('/active-properties-area', activePlaceRoute('area'));
+
+router.get('/unique-cities', async (req, res) => {
+  try {
+    const cities = await AddModel.distinct('city', { city: { $exists: true, $ne: '' }, isDeleted: { $ne: true } });
+    res.status(200).json({ cities });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+});
+
+router.get('/unique-areas', async (req, res) => {
+  try {
+    const areas = await AddModel.distinct('area', { area: { $exists: true, $ne: '' }, isDeleted: { $ne: true } });
+    res.status(200).json({ areas });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+});
+
+// Lead Menu > Property Loan Lead: every property whose owner ticked "bank loan: yes".
+router.get('/properties-with-bankloan', async (req, res) => {
+  try {
+    const properties = await AddModel.find({ bankLoan: { $regex: /^yes$/i } }).sort({ createdAt: -1 }).lean();
+    res.status(200).json({ message: 'Properties with bank loan YES fetched successfully!', count: properties.length, data: properties });
+  } catch (error) {
+    console.error('Error fetching bank loan properties:', error);
+    res.status(500).json({ message: 'Internal Server Error' });
+  }
+});
+
+// Lead Menu > Help Loan Lead: properties with a "Loan Help" help request.
+router.get('/properties-with-loan-help', async (req, res) => {
+  try {
+    const properties = await AddModel.find({ helpRequests: { $elemMatch: { selectHelpReason: 'Loan Help' } } })
+      .sort({ createdAt: -1 }).lean();
+    res.status(200).json({ message: 'Properties with Loan Help requests fetched successfully.', count: properties.length, data: properties });
+  } catch (error) {
+    console.error('Error fetching properties with Loan Help:', error);
+    res.status(500).json({ message: 'Internal Server Error' });
+  }
+});
+
+// Business Support > All Views Datas: one user's views/contacts (today + last 10 days).
+const findUserViewsForAdmin = (phoneNumber) => {
+  const raw = String(phoneNumber || '').trim();
+  const normalized = raw.replace(/\s+/g, '').replace(/\+/g, '');
+  return UserViewsModel.findOne({ phoneNumber: { $in: [raw, normalized] } }).lean();
+};
+
+router.get('/get-user-today-viewed-details', async (req, res) => {
+  try {
+    const { phoneNumber } = req.query;
+    if (!phoneNumber) return res.status(400).json({ message: 'Phone number is required' });
+    const userViews = await findUserViewsForAdmin(phoneNumber);
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const viewed = ((userViews && userViews.viewedProperties) || []).filter((v) => new Date(v.viewedAt) >= startOfToday);
+    const contacted = ((userViews && userViews.contactedProperties) || []).filter(
+      (c) => new Date(c.contactedAt || c.createdAt) >= startOfToday
+    );
+    return res.status(200).json({
+      message: "Today's details fetched successfully",
+      data: { phoneNumber: String(phoneNumber), viewedProperties: viewed, contactedProperties: contacted },
+    });
+  } catch (error) {
+    console.error('Error in /get-user-today-viewed-details:', error);
+    return res.status(500).json({ message: 'Internal Server Error', error: error.message });
+  }
+});
+
+router.get('/get-user-viewed-last-10-days-data', async (req, res) => {
+  try {
+    const { phoneNumber } = req.query;
+    if (!phoneNumber) return res.status(400).json({ message: 'Phone number is required' });
+    const userViews = await findUserViewsForAdmin(phoneNumber);
+
+    const now = new Date();
+    const from = new Date(now);
+    from.setDate(now.getDate() - 9); // 10 days including today
+    from.setHours(0, 0, 0, 0);
+
+    const dayKey = (d) => new Date(d).toISOString().split('T')[0];
+    const dailyViewCounts = {};
+    const dailyContactCounts = {};
+    for (let i = 0; i < 10; i++) {
+      const d = new Date(now);
+      d.setDate(now.getDate() - i);
+      dailyViewCounts[dayKey(d)] = 0;
+      dailyContactCounts[dayKey(d)] = 0;
+    }
+
+    const viewed = ((userViews && userViews.viewedProperties) || []).filter((v) => {
+      const t = new Date(v.viewedAt);
+      return t >= from && t <= now;
+    });
+    viewed.forEach((v) => {
+      const k = dayKey(v.viewedAt);
+      if (dailyViewCounts[k] !== undefined) dailyViewCounts[k]++;
+    });
+
+    const contacted = ((userViews && userViews.contactedProperties) || []).filter((c) => {
+      const t = new Date(c.contactedAt || c.createdAt);
+      return t >= from && t <= now;
+    });
+    contacted.forEach((c) => {
+      const k = dayKey(c.contactedAt || c.createdAt);
+      if (dailyContactCounts[k] !== undefined) dailyContactCounts[k]++;
+    });
+
+    return res.status(200).json({
+      message: 'Last 10 days data fetched successfully',
+      data: {
+        phoneNumber: String(phoneNumber),
+        dailyViewCounts,
+        dailyContactCounts,
+        viewedProperties: viewed,
+        contactedProperties: contacted,
+      },
+    });
+  } catch (error) {
+    console.error('Error in /get-user-viewed-last-10-days-data:', error);
+    return res.status(500).json({ message: 'Internal Server Error', error: error.message });
+  }
+});
+
+// Dashboard > Details Daily Report: photo requests, offers, address requests and
+// user logins per day. ?dates=YYYY-MM-DD,YYYY-MM-DD (or ?date=YYYY-MM-DD).
+router.get('/get-dashboard-detail-data', async (req, res) => {
+  try {
+    let dates = [];
+    if (req.query.dates) dates = String(req.query.dates).split(',').map((d) => d.trim()).filter(Boolean);
+    else if (req.query.date) dates = [String(req.query.date).trim()];
+    if (!dates.length) {
+      return res.status(400).json({ status: 'error', message: 'Please provide date or dates in query params' });
+    }
+    dates = dates.slice(0, 31); // one month at most per request
+
+    const dayRange = (dateStr) => {
+      const start = new Date(dateStr);
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(dateStr);
+      end.setHours(23, 59, 59, 999);
+      return { start, end };
+    };
+    const keyOf = (d) => [String(d.getDate()).padStart(2, '0'), String(d.getMonth() + 1).padStart(2, '0'), d.getFullYear()].join('-');
+
+    const results = {};
+    for (const dateStr of dates) {
+      const { start, end } = dayRange(dateStr);
+      if (isNaN(start.getTime())) continue;
+
+      const [photoRequests, offers, addressRequests, userLogins] = await Promise.all([
+        PhotoRequest.find({ updatedAt: { $gte: start, $lte: end } }).sort({ updatedAt: -1 }).lean(),
+        Offer.find({ createdAt: { $gte: start, $lte: end } }).sort({ createdAt: -1 }).lean(),
+        AddressRequest.find({ updatedAt: { $gte: start, $lte: end } }).sort({ updatedAt: -1 }).lean(),
+        UserLogin.find({ loginDate: { $gte: start, $lte: end } }).sort({ loginDate: -1 }).lean(),
+      ]);
+
+      // One property lookup for the whole day instead of one per row.
+      const ids = [...new Set([...photoRequests, ...offers, ...addressRequests]
+        .map((r) => Number(r.ppcId)).filter((n) => Number.isFinite(n)))];
+      const props = ids.length ? await AddModel.find({ ppcId: { $in: ids } }).lean() : [];
+      const byId = new Map(props.map((p) => [Number(p.ppcId), p]));
+      const enrich = (list) => list.map((item) => ({ ...item, propertyDetails: byId.get(Number(item.ppcId)) || null }));
+
+      const p = enrich(photoRequests);
+      const o = enrich(offers);
+      const a = enrich(addressRequests);
+      results[keyOf(start)] = {
+        totalCounts: { photoRequests: p.length, offers: o.length, addressRequests: a.length, userLogins: userLogins.length },
+        data: { photoRequests: p, offers: o, addressRequests: a, userLogins },
+      };
+    }
+
+    res.status(200).json({ success: true, data: results });
+  } catch (error) {
+    console.error('Error fetching dashboard detail data:', error);
+    res.status(500).json({ success: false, message: 'Error fetching dashboard data.', error: error.message });
+  }
+});
+
+// Dashboard > Property Daily Report (Subscriber.jsx): properties created/updated
+// or with a help request / report on each day, with status counts.
+// ?dates=YYYY-MM-DD,YYYY-MM-DD (or ?date=YYYY-MM-DD).
+router.get('/get-pondy-dates', async (req, res) => {
+  try {
+    let dates = [];
+    if (req.query.dates) dates = String(req.query.dates).split(',').map((d) => d.trim()).filter(Boolean);
+    else if (req.query.date) dates = [String(req.query.date).trim()];
+    if (!dates.length) {
+      return res.status(400).json({ status: 'error', message: 'Please provide date or dates in query params' });
+    }
+    dates = dates.slice(0, 31);
+
+    const keyOf = (d) => [String(d.getDate()).padStart(2, '0'), String(d.getMonth() + 1).padStart(2, '0'), d.getFullYear()].join('-');
+    const inDay = (t, start, end) => { const x = new Date(t); return x >= start && x <= end; };
+
+    const results = {};
+    for (const dateStr of dates) {
+      const start = new Date(dateStr);
+      if (isNaN(start.getTime())) continue;
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(dateStr);
+      end.setHours(23, 59, 59, 999);
+
+      const dayData = await AddModel.find({
+        $or: [
+          { createdAt: { $gte: start, $lte: end } },
+          { updatedAt: { $gte: start, $lte: end } },
+          { 'helpRequests.requestedAt': { $gte: start, $lte: end } },
+          { 'reportProperty.date': { $gte: start, $lte: end } },
+        ],
+      })
+        .select('ppcId phoneNumber createdAt updatedAt propertyMode propertyType price status helpRequests reportProperty')
+        .lean();
+
+      const properties = dayData.map((d) => ({
+        ppcId: d.ppcId,
+        phoneNumber: d.phoneNumber,
+        createdAt: d.createdAt,
+        updatedAt: d.updatedAt,
+        propertyMode: d.propertyMode,
+        propertyType: d.propertyType,
+        price: d.price,
+        status: d.status,
+        helpRequests: (d.helpRequests || []).filter((h) => inDay(h.requestedAt, start, end)),
+        reportProperty: (d.reportProperty || []).filter((r) => inDay(r.date, start, end)),
+      }));
+
+      results[keyOf(start)] = {
+        total: properties.length,
+        statusCounts: {
+          incomplete: properties.filter((d) => d.status === 'incomplete').length,
+          complete: properties.filter((d) => d.status === 'complete').length,
+          active: properties.filter((d) => d.status === 'active').length,
+          delete: properties.filter((d) => d.status === 'delete').length,
+        },
+        helpRequestsCount: properties.reduce((s, d) => s + d.helpRequests.length, 0),
+        reportPropertyCount: properties.reduce((s, d) => s + d.reportProperty.length, 0),
+        properties,
+      };
+    }
+
+    res.json({ status: 'success', data: results });
+  } catch (error) {
+    console.error('Error fetching pondy date stats:', error);
+    res.status(500).json({ status: 'error', message: 'Server error fetching property stats' });
   }
 });
 
