@@ -365,7 +365,7 @@ class _CompanyJobsScreenState extends State<CompanyJobsScreen> {
           Wrap(spacing: 6, runSpacing: 6, children: [
             if (loc.isNotEmpty) Pill('📍 $loc', bg: C.slate100, fg: C.slate700, bold: false),
             if (truthy(job['job_type'])) Pill(str(job['job_type']).replaceFirst('-', ' ').replaceFirst('_', ' '), bg: tc.bg, fg: tc.fg),
-            if (truthy(job['experience_level'])) Pill('💼 ${job['experience_level']}', bg: C.violetSoft, fg: const Color(0xFF6D28D9), bold: false),
+            if (truthy(job['experience_years']) || truthy(job['experience_level'])) Pill('💼 ${expShort(job['experience_years'])}', bg: C.violetSoft, fg: const Color(0xFF6D28D9), bold: false),
             if (truthy(job['category_name'])) Pill(str(job['category_name']), bg: const Color(0xFFF0FDF4), fg: const Color(0xFF15803D), bold: false),
           ]),
           const SizedBox(height: 10),
@@ -458,6 +458,17 @@ class _CreateCompanyScreenState extends State<CreateCompanyScreen> {
         return false;
       }
     }
+    final gst = f.s('gst_number').trim().toUpperCase();
+    if (gst.isNotEmpty && !RegExp(r'^[0-9]{2}[A-Z0-9]{13}$').hasMatch(gst)) {
+      showAlert(context, 'GST Number', 'Enter the 15-character GST number (e.g. 27AAAAA0000A1Z5), or leave it blank.');
+      return false;
+    }
+    if (gst != f.s('gst_number')) f.set('gst_number', gst); // saved in capitals
+    final web = f.s('website').trim();
+    if (web.isNotEmpty && !RegExp(r'^(https?://)?[\w-]+(\.[\w-]+)+', caseSensitive: false).hasMatch(web)) {
+      showAlert(context, 'Website', 'Enter a valid website address, or leave it blank.');
+      return false;
+    }
     return true;
   }
 
@@ -536,7 +547,7 @@ class _CreateCompanyScreenState extends State<CreateCompanyScreen> {
 
   void _delete() {
     final uid = context.read<AuthState>().userId;
-    showAlert(context, 'Delete Company Profile', 'Remove your company profile? This also hides its job ads. This cannot be undone.', [
+    showAlert(context, 'Delete Company Profile', 'Remove your company profile? This cannot be undone.\n\n(A company with live paid jobs cannot be deleted until those jobs are removed.)', [
       const AlertBtn('Cancel', cancel: true),
       AlertBtn('Delete', destructive: true, onPress: () async {
         try {
@@ -603,6 +614,7 @@ class _CreateCompanyScreenState extends State<CreateCompanyScreen> {
           PickerField(label: 'Company Size', hint: 'Select size', value: f.s('size'), options: kCompanySizes, onChanged: (v) => f.set('size', v ?? '')),
           PickerField(label: 'Established Year', hint: 'Select year', value: f.s('established_year'), options: kYears, onChanged: (v) => f.set('established_year', v ?? '')),
           Field(label: 'GST Number', controller: f.c('gst_number'), hint: 'e.g. 27AAAAA0000A1Z5', maxLength: 15),
+          const Padding(padding: EdgeInsets.only(top: 2, bottom: 10), child: Text('15-character alphanumeric GST identification number', style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)))),
           Field(label: 'About Company', controller: f.c('description'), maxLines: 4, hint: 'Describe your company, culture, and what makes it great…'),
         ]),
         FormSection(title: 'Contact Details', icon: '📞', children: [

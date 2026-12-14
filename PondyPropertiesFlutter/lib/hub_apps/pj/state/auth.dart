@@ -86,6 +86,11 @@ class AuthState extends ChangeNotifier {
     for (final k in ['token', 'user', 'userRole', 'login_at']) {
       await prefs.remove(k);
     }
+    // The next person on this phone must not see this one's viewed / called
+    // jobs or half-filled forms.
+    for (final k in prefs.getKeys().toList()) {
+      if (k == 'jlist_viewed' || k == 'jlist_called' || k.startsWith('draft_')) await prefs.remove(k);
+    }
     // One login for the Pondy apps (lib/hub/pondy_pass.dart): logged out
     // here, so the others stop signing in by themselves.
     await PondyPass.clear();

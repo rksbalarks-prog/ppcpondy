@@ -45,6 +45,8 @@ dependencies:
   # The assistant talks to its own backend over SSE, which Dio buffers away, so
   # it uses package:http directly for streaming + multipart upload.
   http: ^1.2.2
+  # Pondy Job (hub copy) résumé PDF, 14 Dec 2026
+  printing: ^5.13.4
   http_parser: ^4.0.2
   # Microphone capture (STT upload to /transcribe) and mp3 playback of the
   # /speak reply. Both use the platform's built-in codecs (MediaRecorder /
@@ -98,7 +100,6 @@ flutter:
     - assets/hub/
     - assets/hub_rp/images/
     - assets/hub_rp/data/
-    - assets/hub_pj/images/
     - assets/hub_pm/images/
     - assets/hub_pm/images/wedding_market/
     - assets/hub_pm/language/

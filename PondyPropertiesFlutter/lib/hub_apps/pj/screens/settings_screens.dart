@@ -4,13 +4,16 @@
 
 import 'package:pondy_properties/hub/pondy_prefs.dart';
 import 'package:flutter/material.dart';
+import 'package:pondy_properties/hub/pondy_hub.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/nav.dart';
+import '../core/format.dart';
 import '../core/policies.dart';
+import '../services/push_service.dart';
 import '../state/auth.dart';
 import '../widgets/ui.dart';
 import 'company_screens.dart';
@@ -25,11 +28,9 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  // Push is the only channel the app controls (Expo SettingsScreen).
   final Map<String, bool> _toggles = {
     'setting_notifications': true,
-    'setting_email_alerts': true,
-    'setting_job_alerts': true,
-    'setting_whatsapp_consent': true,
   };
 
   @override
@@ -53,6 +54,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _toggles[key] = v);
     final prefs = await PondyPrefs.scoped('pj');
     await prefs.setString(key, '$v');
+    // Off = this phone's token is removed from the server, on = registered
+    // again. Inside Rent Pondy / Pondy Property the phone's token belongs to
+    // that app, so there the switch only keeps the choice.
+    if (key != 'setting_notifications' || PondyHub.host != PondyApp.job) return;
+    if (v) {
+      final t = await PushService.register();
+      if (t == null && mounted) {
+        showAlert(context, 'Notifications', 'Allow notifications for PondyJob in your phone settings to receive alerts.');
+      }
+    } else {
+      await PushService.unregister();
+    }
+  }
+
+  /// Play Store app first, then the web page (Expo rateApp).
+  Future<void> _rateApp() async {
+    try {
+      if (await launchUrl(Uri.parse('market://details?id=com.apps.pondyjob'), mode: LaunchMode.externalApplication)) return;
+    } catch (_) {}
+    await launchUrl(Uri.parse('https://play.google.com/store/apps/details?id=com.apps.pondyjob'), mode: LaunchMode.externalApplication);
+  }
+
+  /// Open the company you already have (edit) instead of a blank form, which
+  /// used to create a second company.
+  Future<void> _openCompanyProfile() async {
+    Json? company;
+    final uid = context.read<AuthState>().user?['id'];
+    if (uid != null) {
+      try {
+        final d = unwrapMap(await Api.get('/users/$uid/company'));
+        if (d['id'] != null) company = d;
+      } catch (_) {}
+    }
+    if (mounted) JobNav.push(context, CreateCompanyScreen(company: company));
   }
 
   Future<void> _switchRole(String role) async {
@@ -153,18 +188,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const _Header('NOTIFICATIONS'),
         _Card(children: [
           _toggle('🔔', 'Push Notifications', 'Job matches, application updates', 'setting_notifications'),
-          const Divider(height: 1, color: C.slate100),
-          _toggle('📧', 'Email Alerts', 'Weekly digest and job recommendations', 'setting_email_alerts'),
-          const Divider(height: 1, color: C.slate100),
-          _toggle('💼', 'New Job Alerts', 'Notify when new matching jobs are posted', 'setting_job_alerts'),
-          const Divider(height: 1, color: C.slate100),
-          _toggle('💬', 'WhatsApp Updates', 'Receive job alerts and updates via WhatsApp', 'setting_whatsapp_consent'),
         ]),
         const _Header('QUICK LINKS'),
         _Card(children: [
-          _link('👤', 'My Profile', () => JobNav.goTab(JobTab.seeker)),
+          _link('👤', 'My Profile', () => JobNav.push(context, const SeekerEditScreen())),
           const Divider(height: 1, color: C.slate100),
-          _link('🏢', 'Company Profile', () => JobNav.push(context, const CreateCompanyScreen())),
+          _link('🏢', 'Company Profile', _openCompanyProfile),
           const Divider(height: 1, color: C.slate100),
           _link('🤖', 'Job Assistant', () => JobNav.push(context, const JobAssistantScreen())),
         ]),
@@ -174,7 +203,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const Divider(height: 1, color: C.slate100),
           _link('📧', 'Contact Support', () => launchUrl(Uri.parse('mailto:support@pondyjob.com'))),
           const Divider(height: 1, color: C.slate100),
-          _link('⭐', 'Rate the App', () => launchUrl(Uri.parse('https://play.google.com/store/apps/details?id=com.apps.pondyjob'), mode: LaunchMode.externalApplication)),
+          _link('⭐', 'Rate the App', _rateApp),
         ]),
         const _Header('LEGAL'),
         _Card(children: [
@@ -206,7 +235,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: BigButton(label: '🚪  Logout', color: C.red, outline: true, onPressed: _logout),
         ),
         const SizedBox(height: 16),
-        const Center(child: Text('PondyJob v1.0.4', style: TextStyle(fontSize: 12, color: C.slate400))),
+        const Center(child: Text('PondyJob v1.0.6', style: TextStyle(fontSize: 12, color: C.slate400))),
       ]),
     );
   }

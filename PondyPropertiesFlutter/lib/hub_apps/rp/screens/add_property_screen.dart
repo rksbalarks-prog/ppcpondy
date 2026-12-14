@@ -106,6 +106,7 @@ class _AddPropertyScreenState extends State<AddPropertyScreen> {
     _app = context.read<AppState>();
     _api = _app.api;
     _form['phoneNumber'] = _app.phoneDigits;
+    _form['countryCode'] = _app.countryCode;
     _form['city'] = _app.activeBase == 'CH' ? 'Chennai' : 'Pondicherry';
     // Seed from the assistant hand-off (new listings only).
     final pf = widget.prefill;

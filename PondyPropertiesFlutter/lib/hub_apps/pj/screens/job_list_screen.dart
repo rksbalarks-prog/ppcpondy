@@ -69,13 +69,29 @@ class JobFilters {
 }
 
 class JobListScreen extends StatefulWidget {
-  const JobListScreen({super.key, this.args = const {}});
+  const JobListScreen({super.key, this.args = const {}, this.gen = 0});
   final Map<String, dynamic> args;
+  /// Bumped by the tab bar each time new [args] arrive; the list stays and
+  /// only the values sent change (Expo keeps its list mounted the same way).
+  final int gen;
   @override
   State<JobListScreen> createState() => _JobListScreenState();
 }
 
-class _JobListScreenState extends State<JobListScreen> {
+class _JobListScreenState extends State<JobListScreen> with TabFocus<JobListScreen> {
+  @override
+  JobTab get focusTab => JobTab.jobList;
+
+  @override
+  // Back on the tab (or back from a job): personal lists (saved / applied /
+  // viewed / called) can have changed, so fetch them again. Public lists keep
+  // their place; pull to refresh reloads those.
+  void onTabFocus() {
+    _reloadMarks().then((_) {
+      if (mounted && const {'saved', 'applied', 'viewed', 'called'}.contains(_tab)) _fetch(1);
+    });
+  }
+
   late String _tab = '${widget.args['tab'] ?? 'all'}';
   late final _search = TextEditingController(text: '${widget.args['q'] ?? ''}');
   late String _query = _search.text;
@@ -139,9 +155,33 @@ class _JobListScreenState extends State<JobListScreen> {
     _seekerId = auth.isLoggedIn && auth.userId != null ? '${auth.userId}' : null;
     final vm = prefs.getString('jlist_viewmode');
     _viewMode = vm == 'card' ? 'card' : 'print';
-    _viewed = await LocalIds.read('jlist_viewed');
+    _viewed = await _viewedIds();
     _called = await LocalIds.read('jlist_called');
     if (mounted) _refresh();
+  }
+
+  @override
+  void didUpdateWidget(JobListScreen old) {
+    super.didUpdateWidget(old);
+    if (widget.gen == old.gen) return;
+    final a = widget.args;
+    var tab = _tab;
+    if (a['tab'] != null) tab = '${a['tab']}';
+    if (a.containsKey('q')) {
+      _search.text = '${a['q'] ?? ''}';
+      _query = _search.text;
+    }
+    if (a['companyId'] != null) {
+      _companyId = a['companyId'];
+      _companyName = '${a['companyName'] ?? ''}';
+      if (tab == 'companies') tab = 'all';
+    }
+    if (a['categoryId'] != null) {
+      _categoryId = a['categoryId'];
+      _categoryName = '${a['categoryName'] ?? ''}';
+      tab = 'all';
+    }
+    _setTab(tab);
   }
 
   @override
@@ -243,9 +283,25 @@ class _JobListScreenState extends State<JobListScreen> {
       _loadCompanies();
       return;
     }
-    if (t == 'viewed' || t == 'not_viewed') _viewed = await LocalIds.read('jlist_viewed');
+    if (t == 'viewed' || t == 'not_viewed') _viewed = await _viewedIds();
     if (t == 'called') _called = await LocalIds.read('jlist_called');
     _refresh();
+  }
+
+  /// Viewed = this phone's list PLUS the account's server history
+  /// (GET /viewed-jobs), so it follows the member across phones and the
+  /// website (Expo JobListScreen).
+  Future<List<String>> _viewedIds() async {
+    final loggedIn = context.read<AuthState>().isLoggedIn;
+    final local = await LocalIds.read('jlist_viewed');
+    if (!loggedIn) return local;
+    try {
+      final d = unwrap(await Api.get('/viewed-jobs', params: {'per_page': '100'}));
+      final server = d is Map ? listOf(d['jobs']).map((j) => '${j['id']}') : const <String>[];
+      return {...local, ...server}.toList();
+    } catch (_) {
+      return local;
+    }
   }
 
   Future<void> _loadCompanies() async {
@@ -614,7 +670,8 @@ class _JobListScreenState extends State<JobListScreen> {
   }
 
   Future<void> _reloadMarks() async {
-    final v = await LocalIds.read('jlist_viewed');
+    // Back from a job: the phone's list plus what was already merged.
+    final v = {..._viewed, ...await LocalIds.read('jlist_viewed')}.toList();
     final c = await LocalIds.read('jlist_called');
     if (mounted) {
       setState(() {

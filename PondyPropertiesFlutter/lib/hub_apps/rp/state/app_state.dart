@@ -16,11 +16,13 @@ class AppState extends ChangeNotifier {
   final ApiService api;
 
   static const _kPhone = 'phoneNumber';
+  static const _kCountry = 'rp_country_code';
   static const _kBase = 'activeBase';
   static const _kLang = 'appLang';
   static const _kChennai = 'chennaiEnabled';
 
   String? _phoneNumber;
+  String _countryCode = '+91';
   String _activeBase = 'PY';
   String _lang = kLangEn;
   int? _pointsBalance;
@@ -29,6 +31,13 @@ class AppState extends ChangeNotifier {
   bool _chennaiEnabled = true;
 
   String? get phoneNumber => _phoneNumber;
+
+  /// The logged-in number's country code ("+91", "+971" ...). Accounts are
+  /// keyed by the national number, so a non-Indian one must never be treated
+  /// as an Indian number: no Pondy Pass, no number-only Matrimony switch
+  /// (lib/hub_login.dart) - its digits could be someone else's in India.
+  String get countryCode => _countryCode;
+  bool get isIndianNumber => _countryCode == '+91';
   String get activeBase => _activeBase;
 
   /// Admin "City Settings" (9 Dec 2026): false = no Chennai switch, all
@@ -57,6 +66,7 @@ class AppState extends ChangeNotifier {
   Future<void> load() async {
     final prefs = await PondyPrefs.scoped('rp');
     _phoneNumber = prefs.getString(_kPhone);
+    _countryCode = prefs.getString(_kCountry) ?? '+91';
     _activeBase = prefs.getString(_kBase) == 'CH' ? 'CH' : 'PY';
     _lang = prefs.getString(_kLang) == kLangTa ? kLangTa : kLangEn;
     _chennaiEnabled = prefs.getBool(_kChennai) ?? true;
@@ -74,10 +84,12 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> login(String phoneNumber) async {
+  Future<void> login(String phoneNumber, {String countryCode = '+91'}) async {
     _phoneNumber = phoneNumber;
+    _countryCode = countryCode;
     final prefs = await PondyPrefs.scoped('rp');
     await prefs.setString(_kPhone, phoneNumber);
+    await prefs.setString(_kCountry, countryCode);
     // A new login asks "Owner or Tenant?" again if it was skipped before
     // (widgets/role_prompt.dart).
     await prefs.remove('rp_role_skip');
@@ -95,6 +107,8 @@ class AppState extends ChangeNotifier {
     _pointsBalance = null;
     final prefs = await PondyPrefs.scoped('rp');
     await prefs.remove(_kPhone);
+    await prefs.remove(_kCountry);
+    _countryCode = '+91';
     // One login for the Pondy apps (lib/hub/pondy_pass.dart): logged out
     // here, so the others stop signing in by themselves.
     await PondyPass.clear();

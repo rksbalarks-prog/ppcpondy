@@ -244,7 +244,7 @@ String capText(String s, int limit) {
               : hasMax
                   ? ', up to ${fmtShort(max, sym)}'
                   : '';
-  final exp = toNum(job['experience_years']) ?? 0;
+  final exp = expYears(job['experience_years']);
   final vac = toNum(job['vacancies']) ?? 0;
   final expEn = exp > 0 ? '$exp+ yrs exp needed.' : 'Freshers welcome.';
   final vacEn = vac > 0 ? ' $vac opening${vac > 1 ? 's' : ''}.' : '';
@@ -290,4 +290,25 @@ class LocalIds {
     final prefs = await PondyPrefs.scoped('pj');
     await prefs.setString(key, jsonEncode([sid, ...ids].take(200).toList()));
   }
+}
+
+/// First number in an experience text ("3 - 5 Years" -> 3, "Fresher" -> 0).
+num expYears(dynamic v) {
+  if (v is num) return v;
+  final m = RegExp(r'\d+(\.\d+)?').firstMatch('${v ?? ''}');
+  return m == null ? 0 : num.parse(m.group(0)!);
+}
+
+/// Compact form for small cards: "3 - 5 Years" -> "3-5 yrs".
+String expShort(dynamic v) => expLabel(v)
+    .replaceAll(RegExp(r'\s*[-–]\s*'), '-')
+    .replaceAll(RegExp(r'\s*years?\b', caseSensitive: false), ' yrs');
+
+/// Experience as shown: "3 - 5 Years" stays, a bare "3" becomes "3+ yrs",
+/// empty / 0 / Fresher becomes "Fresher".
+String expLabel(dynamic v) {
+  final s = '${v ?? ''}'.trim();
+  if (s.isEmpty || s == '0' || s.toLowerCase() == 'fresher' || expYears(s) == 0) return 'Fresher';
+  if (RegExp(r'^\d+(\.\d+)?$').hasMatch(s)) return '$s+ yrs';
+  return s;
 }

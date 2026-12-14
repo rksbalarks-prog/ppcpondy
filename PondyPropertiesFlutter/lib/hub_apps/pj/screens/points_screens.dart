@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../core/api.dart';
@@ -30,7 +31,8 @@ String _payuHtml(String action, Map params) {
 }
 
 class BuyPointsScreen extends StatefulWidget {
-  const BuyPointsScreen({super.key, this.category});
+  const BuyPointsScreen({super.key, this.category, this.title = 'Buy Points'});
+  final String title;
 
   /// 'employer' | 'seeker' | null (all packs)
   final String? category;
@@ -94,7 +96,12 @@ class _BuyPointsScreenState extends State<BuyPointsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: C.slate50,
-      appBar: stackBar(context, 'Buy Points'),
+      appBar: stackBar(context, widget.title, actions: [
+        TextButton(
+          onPressed: () => JobNav.push(context, const MyPointsScreen(purchasesOnly: true)),
+          child: const Text('🧾 History', style: TextStyle(fontWeight: FontWeight.w700)),
+        ),
+      ]),
       body: _loading
           ? const Loading()
           : ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 32), children: [
@@ -185,6 +192,16 @@ class _PayuPageState extends State<_PayuPage> {
     _c = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(NavigationDelegate(
+        // UPI apps (GPay / PhonePe / Paytm...) open outside the web page.
+        onNavigationRequest: (r) {
+          final u = r.url;
+          final scheme = Uri.tryParse(u)?.scheme.toLowerCase() ?? '';
+          if (scheme.isEmpty || const {'http', 'https', 'about', 'data', 'javascript', 'blob'}.contains(scheme)) {
+            return NavigationDecision.navigate;
+          }
+          _openOutside(u);
+          return NavigationDecision.prevent;
+        },
         onPageStarted: _check,
         onPageFinished: (u) {
           if (mounted) setState(() => _loading = false);
@@ -192,6 +209,35 @@ class _PayuPageState extends State<_PayuPage> {
         },
       ))
       ..loadHtmlString(widget.html, baseUrl: 'https://pondyjob.com/');
+  }
+
+  /// upi://, phonepe://, tez://... go to the app; Android "intent://" links
+  /// become their own scheme (or their browser fallback).
+  Future<void> _openOutside(String url) async {
+    var target = url;
+    String? fallback;
+    if (url.startsWith('intent://')) {
+      final i = url.indexOf('#Intent;');
+      final extras = i < 0 ? '' : url.substring(i + 8);
+      String? part(String k) {
+        for (final p in extras.split(';')) {
+          if (p.startsWith('$k=')) return Uri.decodeComponent(p.substring(k.length + 1));
+        }
+        return null;
+      }
+      final sch = part('scheme') ?? 'upi';
+      fallback = part('S.browser_fallback_url');
+      target = '$sch://${url.substring(9, i < 0 ? url.length : i)}';
+    }
+    try {
+      final ok = await launchUrl(Uri.parse(target), mode: LaunchMode.externalApplication);
+      if (ok) return;
+    } catch (_) {}
+    if (fallback != null) {
+      _c.loadRequest(Uri.parse(fallback));
+    } else if (mounted) {
+      showAlert(context, 'App not found', 'Please choose another payment option.');
+    }
   }
 
   void _check(String url) {
@@ -261,9 +307,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   // listing, so pick the job -> PayU. No job waiting for payment -> post one
   // first, then come straight back here to pay for it.
   dynamic _busyId;
-  static const _payable = ['pre_approved', 'approved', 'billed'];
-  bool _isPayable(Json j) =>
-      _payable.contains('${j['workflow_status']}') && '${j['payment_status']}' != 'paid' && '${j['is_draft']}' != '1';
+  bool _isPayable(Json j) => jobNeedsPayment(j);
 
   Future<List<Json>?> _payableJobs() async {
     final uid = context.read<AuthState>().userId;
@@ -453,7 +497,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   }
 }
 
-/// The daily login bonus pop-up.
+/// The daily login bonus pop-up (redesign from the owner's mock-up, 14 Dec
+/// 2026): white card with soft green corners, job illustration, "+N points"
+/// pill, "expires tonight | balance today" row and the green promo button.
 void showDailyBonus(BuildContext context, Json d, {required String category}) {
   final amount = d['amount'] ?? 30;
   final balance = d['balance'] ?? 0;
@@ -461,98 +507,569 @@ void showDailyBonus(BuildContext context, Json d, {required String category}) {
   final buy = toNum(promo?['buy']) ?? 0;
   final bonus = toNum(promo?['bonus']) ?? 0;
   final showPromo = promo != null && truthy(promo['enabled']) && buy > 0 && bonus > 0;
+  final rawName = context.read<AuthState>().user?['name'];
+  final first = isAutoName(rawName) ? '' : '$rawName'.trim().split(RegExp(r'\s+')).first;
+
+  const green = Color(0xFF1E8E4A);
+  const greenDark = Color(0xFF14532D);
+  const ink = Color(0xFF111827);
+  const grey = Color(0xFF4B5563);
+
   showDialog<void>(
     context: context,
     builder: (ctx) => Dialog(
-      insetPadding: const EdgeInsets.all(24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 360),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-            width: double.infinity,
-            color: C.green,
-            padding: const EdgeInsets.fromLTRB(24, 30, 24, 26),
-            child: Stack(children: [
-              Column(children: [
-                Container(
-                  width: 76,
-                  height: 76,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(color: Color(0xFFF59E0B), shape: BoxShape.circle),
-                  child: const Text('🎁', style: TextStyle(fontSize: 38)),
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Stack(children: [
+          // soft green corner shapes
+          Positioned(top: -70, left: -60, child: _blob(170, const Color(0xFFE6F4EA))),
+          Positioned(bottom: -60, right: -50, child: _blob(150, const Color(0xFFE6F4EA))),
+          SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const _BonusArt(),
+              const SizedBox(height: 6),
+              const Text('Daily Bonus!', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900, color: ink, letterSpacing: -0.5)),
+              const SizedBox(height: 4),
+              Text.rich(
+                TextSpan(children: [
+                  const TextSpan(text: 'Welcome back'),
+                  if (first.isNotEmpty) ...[
+                    const TextSpan(text: ', '),
+                    TextSpan(text: first, style: const TextStyle(color: green, fontWeight: FontWeight.w800)),
+                  ],
+                  const TextSpan(text: '!'),
+                ]),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 17, color: grey),
+              ),
+              const SizedBox(height: 2),
+              const Text('Here are your reward points for today 🎯', textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: grey)),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 34, vertical: 8),
+                decoration: BoxDecoration(color: const Color(0xFFEAF6EE), borderRadius: BorderRadius.circular(26)),
+                child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.center, children: [
+                  Text('+$amount', style: const TextStyle(fontSize: 54, fontWeight: FontWeight.w900, color: green, height: 1.1)),
+                  const SizedBox(width: 10),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 14),
+                    child: Text('points', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: green)),
+                  ),
+                ]),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                decoration: BoxDecoration(color: const Color(0xFFF5F6F8), borderRadius: BorderRadius.circular(16)),
+                child: IntrinsicHeight(
+                  child: Row(children: [
+                    Expanded(
+                      child: Row(children: [
+                        const Icon(Icons.schedule_rounded, color: green, size: 24),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                            Text('Use them today', maxLines: 1, softWrap: false, overflow: TextOverflow.visible, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: ink)),
+                            Text('Expires tonight', maxLines: 1, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: green)),
+                          ]),
+                        ),
+                      ]),
+                    ),
+                    const VerticalDivider(width: 14, thickness: 1, color: Color(0xFFD1D5DB)),
+                    Expanded(
+                      child: Row(children: [
+                        const Icon(Icons.layers_outlined, color: green, size: 24),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                            const Text('Balance today', maxLines: 1, style: TextStyle(fontSize: 12.5, color: grey)),
+                            Text('$balance pts', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: greenDark)),
+                          ]),
+                        ),
+                      ]),
+                    ),
+                  ]),
                 ),
-                const SizedBox(height: 14),
-                const Text('Daily Bonus!', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 6),
-                const Text('Welcome back — here are your points 🎉', textAlign: TextAlign.center, style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 13)),
-              ]),
-              Positioned(
-                top: -18,
-                right: -10,
-                child: IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close, color: Colors.white)),
-              ),
-            ]),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(children: [
-              Text.rich(TextSpan(children: [
-                TextSpan(text: '+$amount', style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w900, color: C.green)),
-                const TextSpan(text: '  points', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.green)),
-              ])),
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(color: const Color(0xFFFFF7ED), borderRadius: BorderRadius.circular(999), border: Border.all(color: const Color(0xFFFED7AA))),
-                child: const Text('⏳  Use them today — expires tonight', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFFC2410C))),
-              ),
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(color: const Color(0xFFF0FDF4), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFBBF7D0))),
-                child: Text.rich(TextSpan(children: [
-                  const TextSpan(text: 'Balance today: ', style: TextStyle(fontSize: 12, color: Color(0xFF15803D), fontWeight: FontWeight.w600)),
-                  TextSpan(text: '$balance pts', style: const TextStyle(fontSize: 16, color: Color(0xFF166534), fontWeight: FontWeight.w800)),
-                ])),
               ),
               const SizedBox(height: 16),
               if (showPromo)
-                InkWell(
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    JobNav.push(context, BuyPointsScreen(category: category));
-                  },
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    decoration: BoxDecoration(color: const Color(0xFF7C3AED), borderRadius: BorderRadius.circular(14)),
-                    child: Row(children: [
-                      const Text('🔥', style: TextStyle(fontSize: 24)),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('Buy $buy, get $bonus extra!', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
-                          Text('${buy + bonus} points · valid ${promo['days'] ?? 30} days →', style: const TextStyle(color: Color(0xE6FFFFFF), fontSize: 12)),
-                        ]),
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      JobNav.push(context, BuyPointsScreen(category: category));
+                    },
+                    child: Ink(
+                      padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(colors: [Color(0xFF15803D), Color(0xFF22A355)]),
+                        borderRadius: BorderRadius.circular(18),
+                        boxShadow: const [BoxShadow(color: Color(0x4015803D), blurRadius: 12, offset: Offset(0, 6))],
                       ),
-                    ]),
+                      child: Row(children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+                          child: const Icon(Icons.search_rounded, color: Colors.white, size: 24),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(category == 'employer' ? 'Unlock premium hiring access!' : 'Unlock premium job access!',
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15)),
+                            const SizedBox(height: 2),
+                            Text('Buy $buy, get $bonus extra (${buy + bonus} pts · Valid ${promo['days'] ?? 30} days)',
+                                style: const TextStyle(color: Color(0xF2FFFFFF), fontSize: 12.5)),
+                          ]),
+                        ),
+                        const SizedBox(width: 8),
+                        const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 26),
+                      ]),
+                    ),
                   ),
                 ),
+              const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
-                child: BigButton(
-                  label: showPromo ? 'Maybe later' : '🙌 Awesome, thanks!',
-                  color: showPromo ? C.slate500 : C.green,
-                  outline: showPromo,
+                height: 50,
+                child: OutlinedButton(
                   onPressed: () => Navigator.pop(ctx),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    side: const BorderSide(color: Color(0xFF9CA3AF), width: 1.4),
+                    shape: const StadiumBorder(),
+                  ),
+                  child: Text(showPromo ? 'Maybe later' : 'Awesome, thanks!',
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF6B7280))),
                 ),
               ),
             ]),
+          ),
+          Positioned(
+            top: 12,
+            right: 12,
+            child: Material(
+              color: const Color(0xFFF1F2F4),
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => Navigator.pop(ctx),
+                child: const Padding(padding: EdgeInsets.all(9), child: Icon(Icons.close_rounded, size: 22, color: Color(0xFF374151))),
+              ),
+            ),
           ),
         ]),
       ),
     ),
   );
 }
+
+Widget _blob(double size, Color color) => Container(width: size, height: size, decoration: BoxDecoration(color: color, shape: BoxShape.circle));
+
+/// Job sheet + green briefcase + magnifier, drawn (no image file).
+class _BonusArt extends StatelessWidget {
+  const _BonusArt();
+  @override
+  Widget build(BuildContext context) {
+    const green = Color(0xFF1F7A4D);
+    return SizedBox(
+      width: 230,
+      height: 140,
+      child: Stack(clipBehavior: Clip.none, children: [
+        // ground shadow
+        Positioned(
+          left: 40,
+          right: 30,
+          bottom: 4,
+          child: Container(height: 16, decoration: BoxDecoration(color: const Color(0xFFDDF0E3), borderRadius: BorderRadius.circular(40))),
+        ),
+        // the job sheet
+        Positioned(
+          left: 34,
+          top: 6,
+          child: Transform.rotate(
+            angle: -0.12,
+            child: Container(
+              width: 84,
+              height: 106,
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFE5E7EB)),
+                boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 8, offset: Offset(0, 3))],
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(color: green, borderRadius: BorderRadius.circular(4)),
+                  child: const Text('JOB', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                ),
+                const SizedBox(height: 8),
+                for (final w in const [56.0, 48.0, 58.0, 40.0, 52.0])
+                  Container(margin: const EdgeInsets.only(bottom: 6), width: w, height: 4, decoration: BoxDecoration(color: const Color(0xFFD1D5DB), borderRadius: BorderRadius.circular(2))),
+              ]),
+            ),
+          ),
+        ),
+        // briefcase
+        Positioned(
+          left: 72,
+          top: 38,
+          child: SizedBox(
+            width: 104,
+            height: 88,
+            child: Stack(clipBehavior: Clip.none, children: [
+              Positioned(
+                left: 34,
+                top: 0,
+                child: Container(
+                  width: 36,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    border: Border.all(color: const Color(0xFF14532D), width: 6),
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                top: 16,
+                child: Container(
+                  width: 104,
+                  height: 70,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF2E8B57), Color(0xFF1B5E3A)]),
+                    borderRadius: BorderRadius.circular(10),
+                    boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 4))],
+                  ),
+                ),
+              ),
+              Positioned(left: 0, right: 0, top: 40, child: Container(height: 3, color: const Color(0x33000000))),
+              Positioned(
+                left: 42,
+                top: 34,
+                child: Container(width: 20, height: 16, decoration: BoxDecoration(color: const Color(0xFFD1D5DB), borderRadius: BorderRadius.circular(3))),
+              ),
+            ]),
+          ),
+        ),
+        // magnifier
+        Positioned(
+          right: 6,
+          top: 50,
+          child: SizedBox(
+            width: 70,
+            height: 74,
+            child: Stack(clipBehavior: Clip.none, children: [
+              Positioned(
+                left: 44,
+                top: 44,
+                child: Transform.rotate(
+                  angle: -0.75,
+                  child: Container(width: 12, height: 32, decoration: BoxDecoration(color: const Color(0xFF14532D), borderRadius: BorderRadius.circular(6))),
+                ),
+              ),
+              Container(
+                width: 54,
+                height: 54,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFFB2EBE0),
+                  border: Border.all(color: const Color(0xFF14532D), width: 6),
+                ),
+                child: Align(
+                  alignment: const Alignment(-0.4, -0.4),
+                  child: Container(width: 10, height: 10, decoration: const BoxDecoration(color: Color(0xCCFFFFFF), shape: BoxShape.circle)),
+                ),
+              ),
+            ]),
+          ),
+        ),
+        // sparkle strokes
+        for (final sp in const [(176.0, 2.0, 0.5), (196.0, 18.0, 1.1), (166.0, 26.0, 0.0)])
+          Positioned(
+            left: sp.$1,
+            top: sp.$2,
+            child: Transform.rotate(
+              angle: sp.$3,
+              child: Container(width: 5, height: 18, decoration: BoxDecoration(color: const Color(0xFF22A355), borderRadius: BorderRadius.circular(3))),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Side menu "My Points" (owner, 14 Dec 2026): the balance split (never
+/// expires / purchased with expiry / today's bonus), what posting a job costs,
+/// and the full points history from GET /points/balance (paged). The
+/// "Purchases" filter lists the PayU point purchases.
+class MyPointsScreen extends StatefulWidget {
+  const MyPointsScreen({super.key, this.purchasesOnly = false});
+  final bool purchasesOnly;
+  @override
+  State<MyPointsScreen> createState() => _MyPointsScreenState();
+}
+
+class _MyPointsScreenState extends State<MyPointsScreen> {
+  Json? _sum;
+  final List<Json> _tx = [];
+  int _page = 1;
+  int _pages = 1;
+  bool _loading = true;
+  bool _more = false;
+  late String _filter = widget.purchasesOnly ? 'purchase' : 'all';
+  final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 300) _loadMore();
+    });
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    if (!context.read<AuthState>().isLoggedIn) {
+      setState(() => _loading = false);
+      return;
+    }
+    setState(() => _loading = true);
+    try {
+      final d = unwrapMap(await Api.get('/points/balance', params: {'page': '1', 'per_page': '50'}));
+      if (!mounted) return;
+      setState(() {
+        _sum = d;
+        _tx
+          ..clear()
+          ..addAll(listOf(d['transactions']));
+        _page = 1;
+        _pages = (toNum(d['total_pages']) ?? 1).toInt();
+      });
+      if (_filter != 'all') _loadAll();
+    } catch (e) {
+      if (mounted) showAlert(context, 'Could not load points', e is ApiException ? e.message : 'Please try again.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_more || _loading || _page >= _pages) return;
+    setState(() => _more = true);
+    try {
+      final d = unwrapMap(await Api.get('/points/balance', params: {'page': '${_page + 1}', 'per_page': '50'}));
+      if (!mounted) return;
+      setState(() {
+        _tx.addAll(listOf(d['transactions']));
+        _page++;
+      });
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _more = false);
+    }
+  }
+
+  /// The Earned / Spent / Purchases filters work on the loaded rows, so load
+  /// every page first (a short filtered list never scrolls to load more).
+  Future<void> _loadAll() async {
+    var guard = 0;
+    while (mounted && _page < _pages && guard++ < 40) {
+      if (_more) {
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        continue;
+      }
+      await _loadMore();
+    }
+  }
+
+  static bool _isPurchase(Json t) =>
+      t['type'] == 'purchase' || (t['type'] == 'credit' && '${t['reason'] ?? ''}'.toLowerCase().contains('purchase'));
+  static bool _isCredit(Json t) => t['type'] != 'debit' && t['type'] != 'reveal' && (toNum(t['amount']) ?? 0) >= 0;
+
+  List<Json> get _shown => switch (_filter) {
+        'earned' => _tx.where(_isCredit).toList(),
+        'spent' => _tx.where((t) => !_isCredit(t)).toList(),
+        'purchase' => _tx.where(_isPurchase).toList(),
+        _ => _tx,
+      };
+
+  static String _title(Json t) {
+    final reason = '${t['reason'] ?? ''}'.trim();
+    final sub = '${t['sub_type'] ?? ''}'.trim();
+    if (_isPurchase(t)) return 'Points purchased';
+    const names = {
+      'daily_bonus': 'Daily login bonus',
+      'job_post': 'Job posted',
+      'post_job': 'Job posted',
+      'admin_credit': 'Added by PondyJob',
+      'refund': 'Refund',
+      'reveal': 'Contact viewed',
+      'plan_bonus': 'Plan bonus',
+    };
+    for (final k in [reason, sub, '${t['type'] ?? ''}']) {
+      if (names.containsKey(k)) return names[k]!;
+    }
+    final s = reason.isNotEmpty ? reason : (sub.isNotEmpty ? sub : '${t['type'] ?? 'Points'}');
+    final clean = s.replaceAll('_', ' ');
+    return clean.isEmpty ? 'Points' : clean[0].toUpperCase() + clean.substring(1);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final loggedIn = context.watch<AuthState>().isLoggedIn;
+    return Scaffold(
+      backgroundColor: C.slate50,
+      appBar: stackBar(context, widget.purchasesOnly ? 'Purchase History' : 'My Points'),
+      body: !loggedIn
+          ? EmptyView(icon: '💎', title: 'Login to see your points', action: 'Login', onAction: () => JobNav.push(context, const LoginScreen(), name: 'login'))
+          : _loading
+              ? const Loading()
+              : RefreshIndicator(
+                  onRefresh: _load,
+                  child: ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(16, 16, 16, 32), children: [
+                    if (!widget.purchasesOnly) _summary(),
+                    if (!widget.purchasesOnly) const SizedBox(height: 14),
+                    Row(children: [
+                      Expanded(child: BigButton(label: '🛒  Buy Points', color: C.indigo, onPressed: _buy)),
+                      const SizedBox(width: 10),
+                      Expanded(child: BigButton(label: '📦  Points Plans', outline: true, onPressed: _buy)),
+                    ]),
+                    const SizedBox(height: 18),
+                    if (!widget.purchasesOnly)
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(children: [
+                          for (final f in const [('all', 'All'), ('earned', 'Earned'), ('spent', 'Spent'), ('purchase', 'Purchases')])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                label: Text(f.$2),
+                                selected: _filter == f.$1,
+                                selectedColor: C.indigoSoft,
+                                onSelected: (_) {
+                                  setState(() => _filter = f.$1);
+                                  if (f.$1 != 'all') _loadAll();
+                                },
+                              ),
+                            ),
+                        ]),
+                      ),
+                    const SizedBox(height: 10),
+                    if (_shown.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 30),
+                        child: EmptyView(
+                          icon: _filter == 'purchase' ? '🧾' : '💎',
+                          title: _filter == 'purchase' ? 'No purchases yet' : 'No points activity yet',
+                          sub: _filter == 'purchase' ? 'Points you buy will show here.' : null,
+                        ),
+                      )
+                    else
+                      for (final t in _shown) _row(t),
+                    if (_more) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(color: C.indigo500))),
+                  ]),
+                ),
+    );
+  }
+
+  Future<void> _buy() async {
+    await JobNav.push(context, BuyPointsScreen(category: pointsCategory(context), title: 'Points Plans'));
+    if (mounted) _load();
+  }
+
+  Widget _summary() {
+    final s = _sum ?? const {};
+    final exp = toNum(s['expiring_points']) ?? 0;
+    final bonus = toNum(s['daily_bonus']) ?? 0;
+    final next = fmtDate(s['expiring_next_at']);
+    Widget cell(String label, String value, {String? sub}) => Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: const TextStyle(color: Color(0xFFC7D2FE), fontSize: 11, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 2),
+            Text(value, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
+            if (sub != null) Text(sub, style: const TextStyle(color: Color(0xFFC7D2FE), fontSize: 10)),
+          ]),
+        );
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(gradient: const LinearGradient(colors: [C.indigo, Color(0xFF7C3AED)]), borderRadius: BorderRadius.circular(18)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Your Balance', style: TextStyle(color: Color(0xFFC7D2FE), fontSize: 13, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 4),
+        Text('💎 ${s['balance'] ?? 0} points', style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 14),
+        Row(children: [
+          cell('Never expire', '${s['permanent_points'] ?? 0}'),
+          cell('Purchased', '$exp', sub: exp > 0 && next != null ? 'expires $next' : null),
+          cell("Today's bonus", '$bonus', sub: bonus > 0 ? 'ends tonight' : null),
+        ]),
+        const SizedBox(height: 12),
+        Text('Posting a job uses ${s['job_post_cost'] ?? 100} points', style: const TextStyle(color: Color(0xFFE0E7FF), fontSize: 12, fontWeight: FontWeight.w600)),
+      ]),
+    );
+  }
+
+  Widget _row(Json t) {
+    final credit = _isCredit(t);
+    final amt = (toNum(t['amount']) ?? 0).abs();
+    final paid = toNum(t['amount_paid']);
+    final note = [
+      if (paid != null && paid > 0) 'Paid ${fmtInr(paid)}',
+    ].join(' · ');
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: C.slate200)),
+      child: Row(children: [
+        Container(
+          width: 38,
+          height: 38,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: credit ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2), shape: BoxShape.circle),
+          child: Text(_isPurchase(t) ? '🛒' : (credit ? '➕' : '➖'), style: const TextStyle(fontSize: 16)),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_title(t), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.slate800)),
+            Text([fmtDate(t['created_at']), if (note.isNotEmpty) note].whereType<String>().join(' · '),
+                style: const TextStyle(fontSize: 12, color: C.slate500)),
+          ]),
+        ),
+        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text('${credit ? '+' : '−'}$amt', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: credit ? C.green : C.red)),
+          if (t['balance_after'] != null) Text('bal ${t['balance_after']}', style: const TextStyle(fontSize: 11, color: C.slate400)),
+        ]),
+      ]),
+    );
+  }
+}
+
+/// Which point packs to show: the employer packs in Employer mode, else the
+/// seeker packs (Expo passes the same category).
+String pointsCategory(BuildContext context) => context.read<AuthState>().isEmployerRole ? 'employer' : 'seeker';
+
+/// A job still waiting for a plan payment (not paid, not paid with points,
+/// not a draft). Job detail shows "Pay Now" only for these.
+bool jobNeedsPayment(Json j) =>
+    const ['pre_approved', 'approved', 'billed'].contains('${j['workflow_status']}') &&
+    '${j['payment_status']}' != 'paid' &&
+    '${j['is_draft']}' != '1';

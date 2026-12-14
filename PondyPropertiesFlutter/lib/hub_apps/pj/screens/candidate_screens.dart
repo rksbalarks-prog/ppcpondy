@@ -21,6 +21,7 @@ import '../widgets/job_cards.dart';
 import '../widgets/ui.dart';
 import 'main_shell.dart';
 import 'seeker_edit_screen.dart';
+import 'start_screens.dart' show LoginScreen;
 import 'post_job_screen.dart' show kSkillSuggestions;
 
 const _genders = {'male': 'Male', 'female': 'Female', 'other': 'Other'};
@@ -39,7 +40,9 @@ const _langs = ['English', 'Tamil', 'Hindi', 'Telugu', 'Kannada', 'Malayalam', '
 const _hints = ['Sales Executive…', 'Software Developer…', 'Marketing Manager…', 'Data Analyst…', 'HR Manager…', 'Accountant…', 'Teacher…', 'Customer Support…', 'Delivery Boy…', 'Graphic Designer…'];
 const _tabs = [('all', 'All', '👥'), ('job_assistant', 'Job Assistant', '🤖'), ('preference', 'Preference', '🎯'), ('male', 'Male', '♂'), ('female', 'Female', '♀'), ('fresher', 'Fresher', '🎓')];
 const _draftKey = 'draft_post_candidate';
-const _mandatory = [('name', 'Full Name'), ('phone', 'Phone Number'), ('gender', 'Gender'), ('qualification', 'Qualification'), ('experience_years', 'Experience')];
+// Date of birth too: the candidate list leaves out profiles without one, so a
+// candidate saved without it could never be found or edited again.
+const _mandatory = [('name', 'Full Name'), ('phone', 'Phone Number'), ('gender', 'Gender'), ('date_of_birth', 'Date of Birth'), ('qualification', 'Qualification'), ('experience_years', 'Experience')];
 const _filterKeys = ['gender', 'experience', 'qualification', 'job_type', 'skill', 'location', 'state', 'salary_min', 'salary_max', 'language'];
 
 String? _sal(dynamic min, dynamic max) {
@@ -73,7 +76,10 @@ class _CandidatePoolCardState extends State<CandidatePoolCard> {
   String? _realPhone;
 
   Future<void> _reveal() async {
-    if (!context.read<AuthState>().isLoggedIn) return;
+    if (!context.read<AuthState>().isLoggedIn) {
+      JobNav.push(context, const LoginScreen(), name: 'login');
+      return;
+    }
     try {
       final d = unwrapMap(await Api.post('/candidates/${widget.candidate['id']}/reveal-phone'));
       if (!mounted) return;
@@ -107,7 +113,7 @@ class _CandidatePoolCardState extends State<CandidatePoolCard> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(str(c['name']), maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
               if (truthy(c['headline'])) Text(str(c['headline']), maxLines: 1, style: const TextStyle(fontSize: 12, color: C.slate600)),
-              Text([if (truthy(c['preferred_location'])) '📍 ${c['preferred_location']}', if (truthy(c['experience_years'])) '⏱ ${c['experience_years']}'].join('  '),
+              Text([if (truthy(c['preferred_location'])) '📍 ${c['preferred_location']}', if (truthy(c['experience_years'])) '⏱ ${expShort(c['experience_years'])}'].join('  '),
                   style: const TextStyle(fontSize: 12, color: C.slate500)),
             ]),
           ),
@@ -141,7 +147,17 @@ class PostCandidateScreen extends StatefulWidget {
   State<PostCandidateScreen> createState() => _PostCandidateScreenState();
 }
 
-class _PostCandidateScreenState extends State<PostCandidateScreen> {
+class _PostCandidateScreenState extends State<PostCandidateScreen> with TabFocus<PostCandidateScreen> {
+  @override
+  JobTab get focusTab => JobTab.candidate;
+
+  /// Back on the Candidate tab: refresh the list quietly (a candidate added
+  /// elsewhere shows up), but never while a form is open.
+  @override
+  void onTabFocus() {
+    if (widget.embeddedInTab && _mode == 'list') _fetch(1);
+  }
+
   String _mode = 'list';
   Json? _editTarget;
   final _scroll = ScrollController();
@@ -392,6 +408,11 @@ class _PostCandidateScreenState extends State<PostCandidateScreen> {
       showAlert(context, 'Required Fields', 'Please fill: ${_mandatory.where((x) => m.contains(x.$1)).map((x) => x.$2).join(', ')}');
       return false;
     }
+    final mn = num.tryParse(f.s('expected_salary_min')), mx = num.tryParse(f.s('expected_salary_max'));
+    if (mn != null && mx != null && mx < mn) {
+      showAlert(context, 'Expected Salary', 'Maximum salary cannot be less than the minimum.');
+      return false;
+    }
     return true;
   }
 
@@ -571,7 +592,11 @@ class _PostCandidateScreenState extends State<PostCandidateScreen> {
           child: _loading && _page == 1 && items.isEmpty
               ? const Loading()
               : items.isEmpty
-                  ? const EmptyView(icon: '👥', title: 'No candidates found', sub: 'Try different keywords or clear filters')
+                  ? (_tab == 'job_assistant'
+                      ? const EmptyView(icon: '🤖', title: 'No active job assistants')
+                      : _tab == 'preference'
+                          ? const EmptyView(icon: '🎯', title: 'No preferences found')
+                          : const EmptyView(icon: '👤', title: 'No candidates found', sub: 'Try a different search or tap + to add one'))
                   : ListView.builder(
                       controller: _scroll,
                       padding: EdgeInsets.only(top: 4, bottom: _bottom + 60),
@@ -588,12 +613,18 @@ class _PostCandidateScreenState extends State<PostCandidateScreen> {
       Positioned(
         right: 18,
         bottom: _bottom,
-        child: FloatingActionButton.extended(
-          heroTag: 'pj-candidate-add',
-          backgroundColor: C.indigo,
-          onPressed: _openCreate,
-          icon: const Icon(Icons.person_add, color: Colors.white),
-          label: const Text('Add Candidate', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+        // Expo: round "+" -> the full candidate profile form (photo, CV
+        // auto-fill, résumé). The inline form stays for Job List's "+".
+        child: SizedBox(
+          width: 58,
+          height: 58,
+          child: FloatingActionButton(
+            heroTag: 'pj-candidate-add',
+            backgroundColor: C.indigo,
+            shape: const CircleBorder(),
+            onPressed: () => JobNav.push(context, const SeekerEditScreen()),
+            child: const Icon(Icons.add, size: 28, color: Colors.white),
+          ),
         ),
       ),
     ]);
@@ -615,10 +646,10 @@ class _PostCandidateScreenState extends State<PostCandidateScreen> {
       ] else if (pref) ...[
         if (truthy(c['preferred_job_type'])) '🎯 ${c['preferred_job_type']}',
         if (truthy(c['preferred_location'])) '📍 ${c['preferred_location']}',
-        if (truthy(c['experience_years'])) '⏱ ${c['experience_years']}',
+        if (truthy(c['experience_years'])) '⏱ ${expShort(c['experience_years'])}',
         if (_sal(c['expected_salary_min'], c['expected_salary_max']) != null) '💰 ${_sal(c['expected_salary_min'], c['expected_salary_max'])}',
       ] else ...[
-        if (truthy(c['experience_years'])) '⏱ ${c['experience_years']}',
+        if (truthy(c['experience_years'])) '⏱ ${expShort(c['experience_years'])}',
         if (truthy(c['qualification'])) '🎓 ${c['qualification']}',
         if (truthy(c['gender'])) '${c['gender'] == 'male' ? '♂' : c['gender'] == 'female' ? '♀' : '⚧'} ${c['gender']}',
         if (truthy(c['location'])) '📍 ${c['location']}',
@@ -628,7 +659,7 @@ class _PostCandidateScreenState extends State<PostCandidateScreen> {
         ? [if (truthy(c['designation'])) '💼 ${c['designation']}', if (truthy(c['preferred_industry'])) '🏭 ${c['preferred_industry']}'].join('  ')
         : [if (truthy(c['headline'])) str(c['headline']), [c['current_designation'], c['current_company']].where(truthy).join(' @ ')].where((e) => e.isNotEmpty).join('\n');
     return GestureDetector(
-      onTap: () => _details(c, ja ? 'assistant' : (pref ? 'preference' : 'candidate')),
+      onTap: () => _details(c, ja ? 'assistant' : 'preference'),
       child: Container(
         margin: const EdgeInsets.fromLTRB(14, 0, 14, 12),
         padding: const EdgeInsets.all(14),
@@ -702,7 +733,7 @@ class _PostCandidateScreenState extends State<PostCandidateScreen> {
         onToggle: (action) => _toggle(action, '${item['id']}', type == 'assistant' ? 'job_assistant' : 'seeker'),
         // Only your own profile, or a candidate you added whose number has not
         // signed in yet (server sends can_edit); the server refuses the rest.
-        onEdit: type == 'candidate' && item['can_edit'] == true ? () => _editFromServer(item) : null,
+        onEdit: type != 'assistant' && item['can_edit'] == true ? () => _editFromServer(item) : null,
       ),
     );
   }
@@ -752,7 +783,7 @@ class _PostCandidateScreenState extends State<PostCandidateScreen> {
         Field(label: 'Alternate Phone (+91)', controller: f.c('phone_alt'), digitsOnly: true, maxLength: 10),
         Field(label: 'Email', controller: f.c('email'), keyboard: TextInputType.emailAddress),
         _picker('Gender', 'gender', _genders, req: true),
-        DateField(label: 'Date of Birth', value: f.s('date_of_birth'), onChanged: (v) => f.set('date_of_birth', v)),
+        DateField(label: 'Date of Birth', birthDate: true, required: true, value: f.s('date_of_birth'), onChanged: (v) => f.set('date_of_birth', v)),
         Field(label: 'Headline', controller: f.c('headline'), hint: 'e.g. Experienced Sales Executive'),
       ]),
       FormSection(title: 'Education & Experience', icon: '🎓', children: [
@@ -829,9 +860,17 @@ class _PostCandidateScreenState extends State<PostCandidateScreen> {
   Widget _previewView() {
     final addr = ['address_door', 'address_street', 'address_area', 'address_city', 'address_state', 'address_pincode'].map(f.s).where((e) => e.isNotEmpty).join(', ');
     return ListView(padding: EdgeInsets.only(bottom: _bottom + 16), children: [
-      const Padding(
-        padding: EdgeInsets.all(16),
-        child: Text('Preview — review the candidate before saving.', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.indigo)),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        child: Row(children: [
+          const Expanded(child: Text('Preview — review the candidate before saving.', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.indigo))),
+          // Also up here: at the bottom the floating tab bar can cover it.
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: C.green),
+            onPressed: _saving ? null : _submit,
+            child: Text(_editTarget != null ? '✅ Update' : '✅ Submit'),
+          ),
+        ]),
       ),
       SectionCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -934,7 +973,7 @@ class _DetailSheetState extends State<_DetailSheet> {
     final langs = parseList(it['languages']);
     final addr = ['address_door', 'address_street', 'address_area', 'address_city', 'address_state', 'address_pincode'].map((k) => it[k]).where(truthy).join(', ');
     final hasProfile = truthy(it['qualification']) && truthy(it['experience_years']);
-    final cv = resolveUrl(_realCv ?? it['resume_url'] ?? it['cv_url']);
+    final cv = resolveDocUrl(_realCv ?? it['resume_url'] ?? it['cv_url']);
     final phone = _realPhone ?? str(it['phone']);
     String? v(String k) => truthy(it[k]) ? str(it[k]) : null;
     return SafeArea(

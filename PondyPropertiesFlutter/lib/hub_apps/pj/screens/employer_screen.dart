@@ -45,9 +45,16 @@ class EmployerScreen extends StatefulWidget {
   State<EmployerScreen> createState() => _EmployerScreenState();
 }
 
-class _EmployerScreenState extends State<EmployerScreen> {
+class _EmployerScreenState extends State<EmployerScreen> with TabFocus<EmployerScreen> {
+  @override
+  JobTab get focusTab => JobTab.employer;
+
+  @override
+  void onTabFocus() => _load(quiet: true);
+
   Json? _company;
   List<Json> _jobs = [];
+  Json? _stats;
   List<Json> _cands = [];
   List<Json> _apps = [];
   bool _loading = true;
@@ -63,18 +70,20 @@ class _EmployerScreenState extends State<EmployerScreen> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool quiet = false}) async {
     final auth = context.read<AuthState>();
     if (!auth.isLoggedIn) {
       setState(() => _loading = false);
       return;
     }
     final uid = auth.userId;
-    setState(() {
-      _loading = true;
-      _appsLoading = true;
-      _candLoading = true;
-    });
+    if (!quiet) {
+      setState(() {
+        _loading = true;
+        _appsLoading = true;
+        _candLoading = true;
+      });
+    }
     Api.get('/employer/applications?per_page=50').then((r) {
       final d = unwrap(r);
       if (mounted) setState(() => _apps = d is Map ? listOf(d['applications']) : listOf(d));
@@ -101,6 +110,8 @@ class _EmployerScreenState extends State<EmployerScreen> {
       if (res[1] != null) {
         final d = unwrap(res[1]);
         _jobs = d is Map ? listOf(d['jobs']) : listOf(d);
+        // Totals over ALL jobs (the page only holds the first 20).
+        _stats = d is Map && d['stats'] is Map ? Map<String, dynamic>.from(d['stats'] as Map) : null;
       }
       _loading = false;
     });
@@ -146,9 +157,10 @@ class _EmployerScreenState extends State<EmployerScreen> {
       );
     }
     final co = _company;
-    final active = _jobs.where((j) => truthy(j['is_active'])).length;
-    final totalApps = _jobs.fold<num>(0, (s, j) => s + (toNum(j['application_count']) ?? 0));
-    final totalViews = _jobs.fold<num>(0, (s, j) => s + (toNum(j['views_count']) ?? 0));
+    final st = _stats;
+    final int active = st != null ? (toNum(st['active_jobs']) ?? 0).toInt() : _jobs.where((j) => truthy(j['is_active'])).length;
+    final totalApps = st != null ? (toNum(st['total_applications']) ?? 0) : _jobs.fold<num>(0, (s, j) => s + (toNum(j['application_count']) ?? 0));
+    final totalViews = st != null ? (toNum(st['total_views']) ?? 0) : _jobs.fold<num>(0, (s, j) => s + (toNum(j['views_count']) ?? 0));
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(padding: EdgeInsets.only(bottom: tabBarSpace(context)), children: [
@@ -235,7 +247,7 @@ class _EmployerScreenState extends State<EmployerScreen> {
                     Text(_cands.isNotEmpty ? '${_cands.length} candidates matching your industry' : 'Active job seekers for your openings', style: const TextStyle(fontSize: 13, color: C.slate500)),
                   ]),
                 ),
-                FilledButton(style: FilledButton.styleFrom(backgroundColor: C.indigo), onPressed: () => _go(const PostCandidateScreen(openForm: true)), child: const Text('+ Add')),
+                FilledButton(style: FilledButton.styleFrom(backgroundColor: C.indigo), onPressed: () => _go(const PostCandidateScreen()), child: const Text('+ Add')),
               ]),
               const SizedBox(height: 8),
               if (_candLoading)

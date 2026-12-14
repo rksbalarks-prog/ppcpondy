@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'core/api.dart';
 import 'core/nav.dart';
 import 'screens/start_screens.dart';
 import 'state/auth.dart';
@@ -16,14 +17,37 @@ class PondyJobApp extends StatelessWidget {
 
   final AuthState auth;
 
+  static bool _ending = false;
+
+  /// A 401 for a dead token (core/api.dart): sign out once, back to login.
+  void _sessionEnded(String message) {
+    if (_ending || !auth.isLoggedIn) return;
+    _ending = true;
+    auth.logout().whenComplete(() {
+      _ending = false;
+      final nav = JobNav.key.currentState;
+      if (nav == null) return;
+      nav.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen(), settings: const RouteSettings(name: 'login')),
+        (_) => false,
+      );
+      final ctx = nav.context;
+      if (!ctx.mounted) return;
+      showAlert(ctx, message.contains('deleted') ? 'Account Deleted' : 'Session Expired',
+          message.contains('deleted') ? 'This account has been deleted. Please contact support if this is a mistake.' : 'Please log in again.');
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    Api.onSessionEnded = _sessionEnded;
     return ChangeNotifierProvider<AuthState>.value(
       value: auth,
       child: MaterialApp(
         title: 'Pondy Job',
         debugShowCheckedModeBanner: false,
         navigatorKey: JobNav.key,
+        navigatorObservers: [JobNav.observer],
         theme: ThemeData(
           useMaterial3: true,
           colorScheme: ColorScheme.fromSeed(seedColor: C.indigo, primary: C.indigo),

@@ -121,7 +121,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       showAlert(context, 'Login required', 'Please login to apply.');
       return;
     }
-    if (_applied) return;
+    if (_applied || _applyBusy) return;
+    // Busy from the first tap (the profile check is awaited first, so a
+    // double tap used to send two applies and stack two dialogs).
+    setState(() => _applyBusy = true);
     void toEdit() => JobNav.push(context, const SeekerEditScreen());
     try {
       final u = unwrapMap(await Api.get('/users/${auth.userId}/seeker-profile'));
@@ -135,6 +138,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       ];
       if (missing.isNotEmpty) {
         if (!mounted) return;
+        setState(() => _applyBusy = false);
         showAlert(context, 'Complete Your Profile',
             'To apply for jobs, please complete your candidate profile first.\n\nStill needed: ${missing.join(', ')}', [
           const AlertBtn('Not Now', cancel: true),
@@ -144,13 +148,13 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       }
     } catch (_) {
       if (!mounted) return;
+      setState(() => _applyBusy = false);
       showAlert(context, 'Create Your Profile', 'To apply for jobs, please create your candidate profile first.', [
         const AlertBtn('Not Now', cancel: true),
         AlertBtn('Create Profile', onPress: toEdit),
       ]);
       return;
     }
-    setState(() => _applyBusy = true);
     try {
       await Api.post('/jobs/${widget.id}/apply', {});
       setState(() => _applied = true);
@@ -158,6 +162,12 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     } catch (e) {
       if (!mounted) return;
       final msg = e is ApiException ? e.message : 'Could not submit application.';
+      // 409 is also sent for a job whose deadline has passed ("Applications for
+      // this job are closed.") - only "already applied" marks it as applied.
+      if (RegExp('closed', caseSensitive: false).hasMatch(msg)) {
+        showAlert(context, 'Applications Closed', msg);
+        return;
+      }
       if ((e is ApiException && e.status == 409) || RegExp('already applied', caseSensitive: false).hasMatch(msg)) {
         setState(() => _applied = true);
       }
@@ -317,7 +327,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               Padding(
                 padding: const EdgeInsets.only(top: 10),
                 child: slides.length > 1
-                    ? SlideCarousel(slides: slides, labels: const ['🇬🇧 English', '🇮🇳 Tamil'])
+                    ? SlideCarousel(slides: slides, labels: const ['🇬🇧 English', '🇮🇳 Tamil'], fullHeight: true)
                     : Text(slides.first, style: const TextStyle(fontSize: 15, color: C.slate700, height: 1.5)),
               ),
           ]),
@@ -362,8 +372,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       decoration: const BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(color: Color(0x14000000), blurRadius: 10, offset: Offset(0, -2))]),
       child: isOwner
           ? Column(mainAxisSize: MainAxisSize.min, children: [
-              SizedBox(width: double.infinity, child: BigButton(label: '💳 Pay Now', color: C.green, onPressed: () => JobNav.push(context, const SubscriptionScreen()))),
-              const SizedBox(height: 8),
+              if (_job != null && jobNeedsPayment(_job!)) ...[
+                SizedBox(width: double.infinity, child: BigButton(label: '💳 Pay Now', color: C.green, onPressed: () => JobNav.push(context, const SubscriptionScreen()))),
+                const SizedBox(height: 8),
+              ],
               Row(children: [
                 Expanded(child: BigButton(label: '✏️ Edit', outline: true, onPressed: () => JobNav.push(context, PostJobScreen(job: _job)))),
                 const SizedBox(width: 8),
@@ -398,9 +410,11 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
 /// Auto-advancing slides (English / Tamil summary, description parts).
 class SlideCarousel extends StatefulWidget {
-  const SlideCarousel({super.key, required this.slides, this.labels});
+  const SlideCarousel({super.key, required this.slides, this.labels, this.fullHeight = false});
   final List<String> slides;
   final List<String>? labels;
+  /// Show the whole slide (job description) instead of a 160 px box.
+  final bool fullHeight;
   @override
   State<SlideCarousel> createState() => _SlideCarouselState();
 }
@@ -428,9 +442,47 @@ class _SlideCarouselState extends State<SlideCarousel> {
     super.dispose();
   }
 
+  Widget _label(int i) => Text((widget.labels != null && i < widget.labels!.length ? widget.labels![i] : 'Part ${i + 1}').toUpperCase(),
+      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF818CF8), letterSpacing: 0.8));
+
+  void _go(int i) {
+    if (i < 0 || i >= widget.slides.length) return;
+    if (widget.fullHeight) {
+      setState(() => _active = i);
+    } else {
+      _pc.animateToPage(i, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final i0 = _active.clamp(0, widget.slides.isEmpty ? 0 : widget.slides.length - 1);
     return Column(children: [
+      if (widget.fullHeight && widget.slides.isNotEmpty)
+        GestureDetector(
+          onHorizontalDragEnd: (d) {
+            final v = d.primaryVelocity ?? 0;
+            if (v < -200) _go(i0 + 1);
+            if (v > 200) _go(i0 - 1);
+          },
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            alignment: Alignment.topCenter,
+            child: Container(
+              key: ValueKey(i0),
+              width: double.infinity,
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: C.violetSoft, borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFFA5B4FC), width: 1.5)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                _label(i0),
+                const SizedBox(height: 6),
+                Text(widget.slides[i0], style: const TextStyle(fontSize: 15, color: C.indigoDark, height: 1.45)),
+              ]),
+            ),
+          ),
+        )
+      else
       SizedBox(
         height: 160,
         child: PageView.builder(
@@ -454,7 +506,7 @@ class _SlideCarouselState extends State<SlideCarousel> {
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         for (var i = 0; i < widget.slides.length; i++)
           GestureDetector(
-            onTap: () => _pc.animateToPage(i, duration: const Duration(milliseconds: 300), curve: Curves.easeOut),
+            onTap: () => _go(i),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               margin: const EdgeInsets.symmetric(horizontal: 3),
@@ -519,7 +571,7 @@ class JobDetailCard extends StatelessWidget {
       box('💰 Salary', salaryShort(job, notDisclosed: 'Not disclosed')!, const Color(0xFFFECACA)),
       box('📍 Location', jobLocation(job, 'Not specified'), const Color(0xFFBFDBFE)),
       box('👥 Vacancies', vac > 0 ? '$vac opening${vac > 1 ? 's' : ''}' : '—', const Color(0xFFD4FC79)),
-      box('⏱️ Experience', exp != null ? '$exp+ yrs' : 'Fresher', const Color(0xFFFED7AA)),
+      box('⏱️ Experience', expLabel(exp), const Color(0xFFFED7AA)),
       box('🎓 Qualification', str(job['qualification'], 'Not specified'), const Color(0xFFE0E7FF)),
       box('🎂 Age', age ?? 'Not specified', const Color(0xFFF3E8FF)),
     ];

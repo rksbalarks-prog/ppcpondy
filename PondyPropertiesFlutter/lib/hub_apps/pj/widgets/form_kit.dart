@@ -231,12 +231,27 @@ String fromApiDate(dynamic v) {
 }
 
 class DateField extends StatelessWidget {
-  const DateField({super.key, required this.label, required this.value, required this.onChanged, this.hint, this.required = false});
+  const DateField({super.key, required this.label, required this.value, required this.onChanged, this.hint, this.required = false, this.birthDate = false, this.noPast = false});
   final String label;
+  /// Date of birth (Expo SeekerEdit): 1950 up to 18 years ago, opens at 2000.
+  final bool birthDate;
+  /// Deadlines / interview dates: today or later only.
+  final bool noPast;
   final String value;
   final ValueChanged<String> onChanged;
   final String? hint;
   final bool required;
+  DateTime _initial(DateTime? picked, DateTime now) {
+    if (!birthDate) {
+      final today = DateTime(now.year, now.month, now.day);
+      if (noPast && (picked == null || picked.isBefore(today))) return today;
+      return picked ?? now;
+    }
+    final last = DateTime(now.year - 18, now.month, now.day);
+    if (picked == null || picked.isAfter(last) || picked.isBefore(DateTime(1950))) return DateTime(2000);
+    return picked;
+  }
+
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 14),
@@ -252,9 +267,10 @@ class DateField extends StatelessWidget {
               final now = DateTime.now();
               final d = await showDatePicker(
                 context: context,
-                initialDate: parseMdy(value) ?? now,
-                firstDate: DateTime(now.year - 80),
-                lastDate: DateTime(now.year + 5),
+                initialDate: _initial(parseMdy(value), now),
+                firstDate: birthDate ? DateTime(1950) : (noPast ? DateTime(now.year, now.month, now.day) : DateTime(now.year - 80)),
+                // 18 today or older (was Dec 31 of that year: let 17-year-olds in).
+                lastDate: birthDate ? DateTime(now.year - 18, now.month, now.day) : DateTime(now.year + 5),
               );
               if (d != null) onChanged(mdy(d));
             },

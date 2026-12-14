@@ -108,9 +108,11 @@ class JobCard extends StatelessWidget {
     final lc = logoColor(job['company_name']);
     final salary = salaryShort(job);
     final (time, isNew) = postedAgo(job['created_at']);
-    final exp = toNum(job['experience_years']) ?? 0;
+    // experience_years is text like "3 - 5 Years": take its first number.
+    final exp = expYears(job['experience_years']);
     final level = str(job['experience_level']);
-    final expText = exp > 0 ? '$exp+ yrs' : (level == 'entry' || level == 'fresher') ? 'Fresher OK' : (level.isEmpty ? null : level);
+    // As the employer typed it ("3-5 yrs"), not "3+ yrs".
+    final expText = exp > 0 ? expShort(job['experience_years']) : (level == 'entry' || level == 'fresher') ? 'Fresher OK' : (level.isEmpty ? null : level);
     final tc = jobTypeColor(job['job_type']);
     final loc = jobLocation(job);
     final vac = toNum(job['vacancies']) ?? 0;

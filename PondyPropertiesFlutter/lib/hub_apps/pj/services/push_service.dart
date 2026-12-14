@@ -6,47 +6,132 @@
 // never called - the device token there belongs to the host app.
 
 import 'package:pondy_properties/hub/pondy_prefs.dart';
+import 'dart:convert';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show Color;
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api.dart';
+import '../core/nav.dart';
 
 class PushService {
   PushService._();
 
   static bool _ready = false;
+  static bool _listening = false;
   static const _tokenKey = 'fcm_token';
+
+  // Same channel as the Expo app (utils/push.js ensureAndroidChannel).
+  static final _local = FlutterLocalNotificationsPlugin();
+  static final _channel = AndroidNotificationChannel(
+    'default',
+    'Default',
+    importance: Importance.max,
+    enableVibration: true,
+    vibrationPattern: Int64List.fromList(const [0, 250, 250, 250]),
+    enableLights: true,
+    ledColor: const Color(0xFFE91E63),
+  );
 
   static Future<void> init() async {
     if (kIsWeb || _ready) return;
     try {
-      await Firebase.initializeApp();
+      if (Firebase.apps.isEmpty) await Firebase.initializeApp();
       _ready = true;
     } catch (e) {
       debugPrint('[push] Firebase not available: $e');
     }
   }
 
-  /// Ask permission, get the FCM token and register it with the server.
-  static Future<void> register() async {
+  /// Stand-alone app start (main.dart): channel, open-app banners and taps.
+  static Future<void> listen() async {
     await init();
-    if (!_ready) return;
+    if (!_ready || _listening) return;
+    _listening = true;
     try {
+      await _local.initialize(
+        const InitializationSettings(android: AndroidInitializationSettings('@drawable/notification_icon')),
+        onDidReceiveNotificationResponse: (r) {
+          try {
+            final d = r.payload == null ? null : jsonDecode(r.payload!);
+            openFor(d is Map ? d : const {});
+          } catch (_) {
+            openFor(const {});
+          }
+        },
+      );
+      await _local
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+          ?.createNotificationChannel(_channel);
+      // While the app is open Android shows nothing by itself: show a banner.
+      FirebaseMessaging.onMessage.listen((m) {
+        final n = m.notification;
+        if (n == null) return;
+        _local.show(
+          m.hashCode,
+          n.title,
+          n.body,
+          NotificationDetails(
+            android: AndroidNotificationDetails(_channel.id, _channel.name,
+                importance: Importance.max,
+                priority: Priority.high,
+                color: const Color(0xFFE91E63),
+                icon: '@drawable/notification_icon'),
+          ),
+          payload: jsonEncode(m.data),
+        );
+      });
+      FirebaseMessaging.onMessageOpenedApp.listen((m) => openFor(m.data));
+      final first = await FirebaseMessaging.instance.getInitialMessage();
+      if (first != null) openFor(first.data);
+    } catch (e) {
+      debugPrint('[push] listen error: $e');
+    }
+  }
+
+  /// A tapped notification opens the matching tab (Expo App.js
+  /// handleNotificationTap).
+  static void openFor(Map data) {
+    final tab = switch ('${data['type'] ?? ''}') {
+      'new_applicant' => JobTab.employer,
+      'application_status' => JobTab.seeker,
+      _ => JobTab.home,
+    };
+    if (JobNav.nav == null) {
+      JobNav.tabs.value = TabRequest(tab); // the tabs pick it up when they open
+    } else {
+      JobNav.goTab(tab);
+    }
+  }
+
+  /// Ask permission, get the FCM token and register it with the server.
+  /// Returns the token, or null (switched off, refused or no Firebase).
+  static Future<String?> register() async {
+    try {
+      final prefs = await PondyPrefs.scoped('pj');
+      // The member switched push off in Settings: don't register this phone.
+      if (prefs.getString('setting_notifications') == 'false') return null;
+      await init();
+      if (!_ready) return null;
       final m = FirebaseMessaging.instance;
-      await m.requestPermission();
+      final perm = await m.requestPermission();
+      if (perm.authorizationStatus == AuthorizationStatus.denied) return null;
       final token = await m.getToken();
-      if (token == null) return;
+      if (token == null) return null;
       await Api.post('/device-tokens', {
         'token': token,
         'platform': defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
-        'device_info': 'flutter',
+        'device_info': 'flutter android',
       });
-      final prefs = await PondyPrefs.scoped('pj');
       await prefs.setString(_tokenKey, token);
+      return token;
     } catch (e) {
       debugPrint('[push] register error: $e');
+      return null;
     }
   }
 

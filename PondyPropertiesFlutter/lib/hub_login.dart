@@ -86,7 +86,13 @@ class HubLogin {
   static void offerOtp(SessionProvider session) {
     // The number Pondicherry Matrimony opens with, no OTP (owner, 9 Dec
     // 2026; lib/hub/pondy_otp.dart).
-    void host() => PondyOtp.setHostPhone(session.isLoggedIn ? session.phoneNumber : null);
+    // Only an Indian number opens the apps inside (a number from another
+    // country is not "the same 10 digits" in India - 11 Dec 2026).
+    void host() {
+      final p = session.phoneNumber ?? '';
+      final indian = !p.startsWith('+') || p.startsWith('+91');
+      PondyOtp.setHostPhone(session.isLoggedIn && indian ? p : null);
+    }
     session.addListener(host);
     host();
     PondyOtp.send = (phone) => AuthService.sendOtp(

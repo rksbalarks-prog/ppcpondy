@@ -32,6 +32,14 @@ class JobNav {
   /// so a tab's own back rule must only run while it is showing ([TabBack]).
   static final ValueNotifier<JobTab> current = ValueNotifier(JobTab.home);
 
+  /// Bumped when the tabs come back on screen without a tab change (a page
+  /// on top was closed, or the showing tab was tapped again): [TabFocus]
+  /// reloads the tab on screen, like Expo's focus event.
+  static final ValueNotifier<int> refocus = ValueNotifier(0);
+
+  /// MaterialApp observer: closing a page that sat on the tabs = refocus.
+  static final NavigatorObserver observer = _ShellObserver();
+
   static Future<T?> push<T>(BuildContext context, Widget page, {String? name}) =>
       Navigator.of(context).push<T>(MaterialPageRoute(builder: (_) => page, settings: RouteSettings(name: name)));
 
@@ -92,4 +100,45 @@ class TabBack extends StatelessWidget {
           child: c!,
         ),
       );
+}
+
+/// Reload a tab page each time its tab is picked again (the Expo screens
+/// reload on focus; here the tabs stay alive in an IndexedStack).
+mixin TabFocus<T extends StatefulWidget> on State<T> {
+  JobTab get focusTab;
+  void onTabFocus();
+
+  JobTab? _lastTab;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastTab = JobNav.current.value;
+    JobNav.current.addListener(_onTabChanged);
+    JobNav.refocus.addListener(_onRefocus);
+  }
+
+  void _onRefocus() {
+    if (mounted && JobNav.current.value == focusTab) onTabFocus();
+  }
+
+  void _onTabChanged() {
+    final cur = JobNav.current.value;
+    if (cur == focusTab && _lastTab != focusTab && mounted) onTabFocus();
+    _lastTab = cur;
+  }
+
+  @override
+  void dispose() {
+    JobNav.current.removeListener(_onTabChanged);
+    JobNav.refocus.removeListener(_onRefocus);
+    super.dispose();
+  }
+}
+
+class _ShellObserver extends NavigatorObserver {
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute?.settings.name == 'main' && route is PageRoute) JobNav.refocus.value++;
+  }
 }

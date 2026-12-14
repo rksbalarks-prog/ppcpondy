@@ -4,6 +4,8 @@
 // Post Job · Candidate, the floating pill tab bar, the side menu and the
 // daily-bonus pop-up.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:pondy_properties/hub/pondy_app_strip.dart';
 import 'package:pondy_properties/hub/pondy_hub.dart';
@@ -12,11 +14,13 @@ import 'package:provider/provider.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/nav.dart';
+import '../services/deep_links.dart';
 import '../state/auth.dart';
 import '../widgets/ui.dart';
 import 'candidate_screens.dart';
 import 'employer_screen.dart';
 import 'home_screen.dart';
+import 'job_detail_screen.dart';
 import 'job_list_screen.dart';
 import 'points_screens.dart';
 import 'seeker_screen.dart';
@@ -37,6 +41,35 @@ class _MainShellState extends State<MainShell> {
   final Map<JobTab, Map<String, dynamic>> _args = {for (final t in JobTab.values) t: {}};
   final Set<JobTab> _visited = {JobTab.home};
 
+  // Expo TabBarContext: scrolling hides the floating tab bar (slides down),
+  // it comes back 550 ms after the scrolling stops.
+  bool _barHidden = false;
+  Timer? _barTimer;
+  double _dragDx = 0;
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical) return false;
+    if (n is ScrollUpdateNotification) {
+      final d = n.scrollDelta ?? 0;
+      if (d.abs() > 5 && n.metrics.pixels > 30 && !_barHidden) setState(() => _barHidden = true);
+      _barTimer?.cancel();
+      _barTimer = Timer(const Duration(milliseconds: 550), () {
+        if (mounted && _barHidden) setState(() => _barHidden = false);
+      });
+    }
+    return false;
+  }
+
+  /// Expo App.js: a sideways swipe of more than 60 px moves to the next /
+  /// previous tab (Home > All Jobs > My Profile > Post Job > Candidate).
+  void _onSwipeEnd(DragEndDetails d) {
+    final dx = _dragDx;
+    _dragDx = 0;
+    if (dx.abs() < 60 && (d.primaryVelocity ?? 0).abs() < 600) return;
+    final next = _tab.index + ((dx != 0 ? dx : (d.primaryVelocity ?? 0)) < 0 ? 1 : -1);
+    if (next >= 0 && next < JobTab.values.length) select(JobTab.values[next]);
+  }
+
   /// The daily bonus is claimed once per app run.
   static bool _bonusTried = false;
 
@@ -48,12 +81,24 @@ class _MainShellState extends State<MainShell> {
     final pending = JobNav.tabs.value;
     if (pending != null) _apply(pending);
     WidgetsBinding.instance.addPostFrameCallback((_) => _dailyBonus());
+    DeepLinks.pendingJob.addListener(_openLinkedJob);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openLinkedJob());
   }
 
   @override
   void dispose() {
     JobNav.tabs.removeListener(_onTabRequest);
+    DeepLinks.pendingJob.removeListener(_openLinkedJob);
+    _barTimer?.cancel();
     super.dispose();
+  }
+
+  /// A pondyjob.com/job/ID link opened the app: show that job.
+  void _openLinkedJob() {
+    final id = DeepLinks.pendingJob.value;
+    if (id == null || !mounted) return;
+    DeepLinks.pendingJob.value = null;
+    JobNav.push(context, JobDetailScreen(id: id));
   }
 
   void _onTabRequest() {
@@ -71,11 +116,18 @@ class _MainShellState extends State<MainShell> {
     }
   }
 
-  void select(JobTab t) => setState(() {
-        _tab = t;
-        _visited.add(t);
-        _markCurrent();
-      });
+  void select(JobTab t) {
+    // The showing tab tapped again: reload it (Expo reloads on focus).
+    if (t == _tab) {
+      JobNav.refocus.value++;
+      return;
+    }
+    setState(() {
+      _tab = t;
+      _visited.add(t);
+      _markCurrent();
+    });
+  }
 
   /// Tell the tab pages which one is showing (after this frame: listeners
   /// rebuild, which must not happen in the middle of a build).
@@ -105,7 +157,7 @@ class _MainShellState extends State<MainShell> {
       case JobTab.home:
         return HomeScreen(key: key);
       case JobTab.jobList:
-        return JobListScreen(key: key, args: args);
+        return JobListScreen(key: const ValueKey('jobList'), args: args, gen: _gen[t] ?? 0);
       case JobTab.seeker:
         return SeekerScreen(key: key);
       case JobTab.employer:
@@ -173,14 +225,33 @@ class _MainShellState extends State<MainShell> {
           const PondyAppStrip(current: PondyApp.job),
           Expanded(
             child: Stack(children: [
-              IndexedStack(
-                index: _tab.index,
-                children: [
-                  for (final t in JobTab.values)
-                    _visited.contains(t) ? _page(t) : const SizedBox.shrink(),
-                ],
+              NotificationListener<ScrollNotification>(
+                onNotification: _onScroll,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onHorizontalDragStart: (_) => _dragDx = 0,
+                  onHorizontalDragUpdate: (d) => _dragDx += d.delta.dx,
+                  onHorizontalDragEnd: _onSwipeEnd,
+                  child: IndexedStack(
+                    index: _tab.index,
+                    children: [
+                      for (final t in JobTab.values)
+                        _visited.contains(t) ? _page(t) : const SizedBox.shrink(),
+                    ],
+                  ),
+                ),
               ),
-              Positioned(left: 14, right: 14, bottom: 14 + bottomInset, child: _TabBar(current: _tab, onTap: select)),
+              Positioned(
+                left: 14,
+                right: 14,
+                bottom: 14 + bottomInset,
+                child: AnimatedSlide(
+                  offset: _barHidden ? const Offset(0, 1.9) : Offset.zero,
+                  duration: Duration(milliseconds: _barHidden ? 480 : 300),
+                  curve: Curves.easeOutCubic,
+                  child: _TabBar(current: _tab, onTap: select),
+                ),
+              ),
             ]),
           ),
         ]),
@@ -336,10 +407,13 @@ class _SideMenuState extends State<SideMenu> {
             if (truthy(user?['email']))
               Text('${user!['email']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFC7D2FE), fontSize: 13)),
             const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-              decoration: BoxDecoration(color: const Color(0x2EFFFFFF), borderRadius: BorderRadius.circular(999)),
-              child: Text('💎 ${_balance ?? '—'} points', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+            GestureDetector(
+              onTap: () => _go(() => JobNav.push(context, const MyPointsScreen())),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(color: const Color(0x2EFFFFFF), borderRadius: BorderRadius.circular(999)),
+                child: Text('💎 ${_balance ?? '—'} points  ›', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+              ),
             ),
           ]),
         ),
@@ -350,6 +424,13 @@ class _SideMenuState extends State<SideMenu> {
             label('NAVIGATION'),
             for (final n in nav) item(n.$1, n.$2, () => _go(() => JobNav.goTab(n.$3))),
             item('💎', 'Subscription Plan', () => _go(() => JobNav.push(context, const SubscriptionScreen()))),
+            const Divider(height: 12, color: C.slate100),
+            // Points (owner, 14 Dec 2026): balance + history, the packs, and
+            // buying / past purchases.
+            label('POINTS'),
+            item('💰', 'My Points', () => _go(() => JobNav.push(context, const MyPointsScreen()))),
+            item('🛒', 'Points Plans & Buy', () => _go(() => JobNav.push(context, BuyPointsScreen(category: pointsCategory(context), title: 'Points Plans')))),
+            item('🧾', 'Purchase History', () => _go(() => JobNav.push(context, const MyPointsScreen(purchasesOnly: true)))),
             const Divider(height: 12, color: C.slate100),
             item('⚙️', 'Settings', () => _go(() => JobNav.push(context, const SettingsScreen()))),
             const Divider(height: 12, color: C.slate100),

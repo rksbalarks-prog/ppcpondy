@@ -131,8 +131,17 @@ class Api {
       final c = body['code'];
       if (c != null) code = '$c';
     }
+    // The token itself is no good any more (account deleted, token expired or
+    // replaced): end the session instead of leaving the user in a half-working
+    // app ("💎 — points"). Other 401s (wrong OTP etc.) carry other messages.
+    if (r.statusCode == 401 && (msg == 'This account has been deleted.' || msg == 'Invalid or expired token')) {
+      onSessionEnded?.call(msg);
+    }
     throw ApiException(msg, code: code, status: r.statusCode, body: body);
   }
+
+  /// Set by PondyJobApp (app.dart): signs out and opens the login screen.
+  static void Function(String message)? onSessionEnded;
 
   static Future<dynamic> _send(Future<http.Response> Function() call) async {
     http.Response r;
@@ -221,4 +230,15 @@ String? resolveUrl(dynamic url) {
   if (s.isEmpty) return null;
   if (s.startsWith('http://') || s.startsWith('https://')) return s;
   return '${Api.origin}${s.startsWith('/') ? '' : '/'}$s';
+}
+
+/// A stored document path (CV / certificate) as a URL. Older rows keep
+/// "uploads/resumes/x.pdf" with no leading slash; those files are served
+/// under /api/ (Expo PostCandidateScreen "View CV").
+String? resolveDocUrl(dynamic url) {
+  if (url == null) return null;
+  final s = '$url';
+  if (s.isEmpty) return null;
+  if (s.startsWith('http://') || s.startsWith('https://') || s.startsWith('/')) return resolveUrl(s);
+  return resolveUrl('/api/${s.replaceFirst(RegExp('^api/'), '')}');
 }

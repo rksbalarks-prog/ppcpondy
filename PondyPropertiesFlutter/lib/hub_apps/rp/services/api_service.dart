@@ -282,6 +282,27 @@ class ApiService {
     return null;
   }
 
+  /// Non-Indian numbers (owner, 11 Dec 2026): Firebase Phone Auth sent and
+  /// checked the SMS code; the server checks Firebase's ID token, that it is
+  /// for exactly [countryCode] + [phoneNumber], and logs the number in. No
+  /// Pondy Pass for these (the other apps key numbers as Indian).
+  Future<void> firebaseLogin(
+      String idToken, String phoneNumber, String countryCode) async {
+    final res = await _client.post(
+      _uri('/user/firebase-login-rent'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'idToken': idToken,
+        'phoneNumber': phoneNumber,
+        'countryCode': countryCode,
+        'loginMode': 'app',
+      }),
+    );
+    if (res.statusCode != 200) {
+      throw ApiException(_errorMessage(res.body, 'Login failed'));
+    }
+  }
+
   /// POST /hub/otp/verify, or the old POST /verify-otp-rent
   /// Returns the server's Pondy Pass ticket (or null). Keep it with
   /// PondyPass.save only AFTER this app is logged in: saving it earlier makes

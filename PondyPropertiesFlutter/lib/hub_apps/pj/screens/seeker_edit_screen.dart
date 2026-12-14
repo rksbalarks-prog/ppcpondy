@@ -10,10 +10,13 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:printing/printing.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api.dart';
+import '../core/resume_html.dart';
 import '../core/format.dart';
 import '../state/auth.dart';
 import '../widgets/form_kit.dart';
@@ -89,6 +92,7 @@ class _SeekerEditScreenState extends State<SeekerEditScreen> {
   bool _cvParsing = false;
   bool _draftResumed = false;
   bool _autoSummary = false;
+  bool _genPdf = false;
   List<String> _missing = [];
   String? _photoUrl;
   _Picked? _photo, _resume, _docA, _docB;
@@ -311,6 +315,11 @@ class _SeekerEditScreenState extends State<SeekerEditScreen> {
       showAlert(context, 'Required Fields', 'Please fill in: ${m.map((x) => x.$2).join(', ')}');
       return;
     }
+    final mn = num.tryParse(f.s('expected_salary_min')), mx = num.tryParse(f.s('expected_salary_max'));
+    if (mn != null && mx != null && mx < mn) {
+      showAlert(context, 'Expected Salary', 'Maximum salary cannot be less than the minimum.');
+      return;
+    }
     setState(() {
       _missing = [];
       _preview = true;
@@ -483,6 +492,8 @@ class _SeekerEditScreenState extends State<SeekerEditScreen> {
         Field(label: 'Email', controller: f.c('email'), keyboard: TextInputType.emailAddress),
         _picker('Gender', 'gender', _genders, req: true),
         DateField(
+          birthDate: true,
+          required: true,
           label: 'Date of Birth${age != null ? '  ($age yrs)' : ''}',
           value: dobDate == null ? '' : mdy(dobDate),
           onChanged: (v) => f.set('date_of_birth', v.isEmpty ? '' : toApiDate(v)),
@@ -576,6 +587,43 @@ class _SeekerEditScreenState extends State<SeekerEditScreen> {
     ]);
   }
 
+  /// Form -> CV: a styled HTML résumé turned into a PDF to share (Expo
+  /// SeekerEditScreen generateResumePdf; runs on the phone, no server).
+  Future<void> _generateResume() async {
+    if (f.s('name').trim().isEmpty) {
+      showAlert(context, 'Add your name', 'Please enter at least your full name before generating a résumé.');
+      return;
+    }
+    setState(() => _genPdf = true);
+    try {
+      String? photo;
+      final picked = _photo;
+      if (picked != null) {
+        photo = 'data:${_mime(picked.name)};base64,${base64Encode(picked.bytes)}';
+      } else if (_photoUrl != null) {
+        // Embed the saved photo: the PDF renderer may not fetch remote images.
+        try {
+          final r = await http.get(Uri.parse(_photoUrl!)).timeout(const Duration(seconds: 15));
+          final type = r.headers['content-type'] ?? '';
+          if (r.statusCode == 200 && type.startsWith('image/')) {
+            photo = 'data:$type;base64,${base64Encode(r.bodyBytes)}';
+          }
+        } catch (_) {}
+      }
+      final html = buildResumeHtml(f.s, f.list('skills'), photo);
+      // Android/iOS render HTML natively (the Expo app used expo-print the same way).
+      // ignore: deprecated_member_use
+      final pdf = await Printing.convertHtml(html: html);
+      final safe = f.s('name').trim().replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
+      await Printing.sharePdf(bytes: pdf, filename: 'Resume_$safe.pdf');
+    } catch (e) {
+      debugPrint('[resume] $e');
+      if (mounted) showAlert(context, 'Could not generate résumé', 'Please try again.');
+    } finally {
+      if (mounted) setState(() => _genPdf = false);
+    }
+  }
+
   Widget _previewView() {
     final addr = ['address_door', 'address_street', 'address_area', 'address_city', 'address_state', 'address_pincode'].map(f.s).where((e) => e.isNotEmpty).join(', ');
     return ListView(padding: const EdgeInsets.only(bottom: 32), children: [
@@ -583,7 +631,10 @@ class _SeekerEditScreenState extends State<SeekerEditScreen> {
       SectionCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            InitialsAvatar(name: f.s('name'), size: 56, photo: _photo == null ? _photoUrl : null),
+            if (_photo != null)
+              CircleAvatar(radius: 28, backgroundImage: MemoryImage(_photo!.bytes))
+            else
+              InitialsAvatar(name: f.s('name'), size: 56, photo: _photoUrl),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -618,6 +669,10 @@ class _SeekerEditScreenState extends State<SeekerEditScreen> {
           const SizedBox(width: 12),
           Expanded(child: BigButton(label: '✅  Save Profile', color: C.green, busy: _saving, onPressed: _submit)),
         ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: BigButton(label: '🧾 Generate Résumé (PDF)', outline: true, busy: _genPdf, onPressed: _genPdf ? null : _generateResume),
       ),
     ]);
   }

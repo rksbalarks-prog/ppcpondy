@@ -90,11 +90,15 @@ class PmHubLogin {
 
   /// No good pass: ask for the OTP. Straight after one, or with no OTP to
   /// send, asking again would go round in circles: the login page.
+  /// The app around it logged out (its login page): Pondicherry Matrimony's
+  /// own login page, exactly as in the PM app (owner, 11 Dec 2026).
   static PmHubState _needPass({bool refused = false}) {
     final c = _confirmed;
     final justDone = c != null &&
         DateTime.now().difference(c) < const Duration(minutes: 2);
-    if (!PondyOtp.ready || (refused && justDone)) {
+    if (!PondyOtp.ready ||
+        PondyOtp.hostPhone.value == null ||
+        (refused && justDone)) {
       return const PmHubState(PmHubStep.login);
     }
     return PmHubState(PmHubStep.confirm, phone: PondyPass.hint ?? '');

@@ -136,6 +136,26 @@ const Map<String, Map<String, String>> kStrings = {
     'en': 'Please enter a valid 10-digit phone number.',
     'ta': 'சரியான 10 இலக்க கைபேசி எண்ணை உள்ளிடவும்.'
   },
+  'login.mobileHintIntl': {
+    'en': 'Enter mobile number',
+    'ta': 'கைபேசி எண்ணை உள்ளிடவும்'
+  },
+  'login.invalidPhoneIntl': {
+    'en': 'Please enter a valid {n}-digit mobile number.',
+    'ta': 'சரியான {n} இலக்க கைபேசி எண்ணை உள்ளிடவும்.'
+  },
+  'login.searchCountry': {
+    'en': 'Search country or code',
+    'ta': 'நாடு அல்லது குறியீட்டைத் தேடவும்'
+  },
+  'login.tooMany': {
+    'en': 'Too many attempts. Please try again later.',
+    'ta': 'அதிக முயற்சிகள். சிறிது நேரம் கழித்து முயற்சிக்கவும்.'
+  },
+  'login.codeExpired': {
+    'en': 'The code has expired. Tap Resend.',
+    'ta': 'குறியீடு காலாவதியானது. மீண்டும் அனுப்பு அழுத்தவும்.'
+  },
   'login.otpSentToast': {
     'en': 'OTP sent successfully!',
     'ta': 'OTP வெற்றிகரமாக அனுப்பப்பட்டது!'

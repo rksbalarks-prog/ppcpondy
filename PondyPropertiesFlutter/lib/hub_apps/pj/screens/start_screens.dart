@@ -9,10 +9,11 @@
 
 import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:pondy_properties/hub/pondy_app_strip.dart';
 import 'package:pondy_properties/hub/pondy_hub.dart';
+import 'package:pondy_properties/hub/pondy_login.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api.dart';
@@ -129,12 +130,12 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                     child: const Text("✨  Pondicherry's #1 Job Platform", style: TextStyle(color: Color(0xFFFCD34D), fontWeight: FontWeight.w700, fontSize: 13)),
                   ),
                 ),
-                const SizedBox(height: 40),
-                const SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.4, color: Color(0xFFA5B4FC))),
               ]);
             },
           ),
         ),
+        // Expo: three dots that light up one by one, near the bottom.
+        const Positioned(left: 0, right: 0, bottom: 60, child: _LoadingDots()),
       ]),
     );
   }
@@ -158,6 +159,12 @@ class _LoginScreenState extends State<LoginScreen> {
   String _sendError = '';
   int _countdown = 0;
   Timer? _timer;
+  // Other countries (Expo LoginScreen, 11 Dec 2026): Firebase sends the SMS
+  // and POST /auth/firebase-phone-login checks its token. India = server OTP.
+  PondyCountry _country = kPondyIndia;
+  String? _verificationId;
+  int? _resendToken;
+  bool get _intl => !_country.isIndia;
 
   @override
   void dispose() {
@@ -206,8 +213,111 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  String get _lenText => _country.min == _country.max ? '${_country.min}' : '${_country.min}-${_country.max}';
+
+  /// Non-Indian number: Firebase sends the SMS (Android may read it by
+  /// itself through verificationCompleted and log straight in).
+  Future<void> _sendFirebase({bool resend = false}) async {
+    setState(() {
+      _sendError = '';
+      if (resend) {
+        _resending = true;
+      } else {
+        _loading = true;
+      }
+    });
+    try {
+      if (Firebase.apps.isEmpty) await Firebase.initializeApp();
+      await FirebaseAuth.instance.verifyPhoneNumber(
+        phoneNumber: '${_country.dial}$_cleaned',
+        forceResendingToken: resend ? _resendToken : null,
+        timeout: const Duration(seconds: 60),
+        verificationCompleted: (cred) => _finishFirebase(cred),
+        verificationFailed: (e) {
+          if (!mounted) return;
+          setState(() {
+            _loading = false;
+            _resending = false;
+          });
+          showAlert(context, 'Could not send OTP', _firebaseError(e));
+        },
+        codeSent: (id, token) {
+          if (!mounted) return;
+          _verificationId = id;
+          _resendToken = token;
+          _otp.clear();
+          setState(() {
+            _step = 'otp';
+            _loading = false;
+            _resending = false;
+          });
+          _startCountdown();
+        },
+        codeAutoRetrievalTimeout: (id) => _verificationId = id,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _resending = false;
+      });
+      showAlert(context, 'Could not send OTP', '$e');
+    }
+  }
+
+  String _firebaseError(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'invalid-phone-number':
+        return 'Enter a valid $_lenText-digit mobile number';
+      case 'too-many-requests':
+      case 'quota-exceeded':
+        return 'Too many attempts. Please try again later.';
+      case 'invalid-verification-code':
+      case 'invalid-verification-id':
+        return 'Invalid OTP. Please try again.';
+      case 'session-expired':
+        return 'The code has expired. Tap Resend.';
+    }
+    return e.message ?? e.code;
+  }
+
+  /// Firebase proved the number: the server checks the token and logs in.
+  Future<void> _finishFirebase(PhoneAuthCredential cred) async {
+    if (!mounted) return;
+    setState(() {
+      _loading = true;
+      _sendError = '';
+    });
+    final fa = FirebaseAuth.instance;
+    final auth = context.read<AuthState>();
+    try {
+      final user = (await fa.signInWithCredential(cred)).user;
+      final idToken = await user?.getIdToken();
+      if (idToken == null) throw ApiException('Login failed. Please try again.');
+      final res = await Api.post('/auth/firebase-phone-login', {'id_token': idToken});
+      await _loggedIn(res, auth);
+    } on FirebaseAuthException catch (e) {
+      if (mounted) setState(() => _sendError = _firebaseError(e));
+    } catch (e) {
+      _loginError(e);
+    } finally {
+      // The app keeps its own login; Firebase only proved the number.
+      try {
+        await fa.signOut();
+      } catch (_) {}
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   Future<void> _sendOtp() async {
     final cleaned = _cleaned;
+    if (_intl) {
+      if (cleaned.length < _country.min || cleaned.length > _country.max) {
+        showAlert(context, 'Invalid Number', 'Enter a valid $_lenText-digit mobile number');
+        return;
+      }
+      return _sendFirebase();
+    }
     if (cleaned.length < 10) {
       showAlert(context, 'Invalid Number', 'Enter a valid 10-digit phone number');
       return;
@@ -241,13 +351,14 @@ class _LoginScreenState extends State<LoginScreen> {
       _startCountdown();
       _listenForOtp();
     } catch (e) {
-      if (mounted) setState(() => _sendError = e is ApiException ? e.message : 'Could not send OTP. Try again.');
+      if (mounted) showAlert(context, 'Could not send OTP', e is ApiException ? e.message : 'Could not send OTP. Try again.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
   Future<void> _resend() async {
+    if (_intl) return _sendFirebase(resend: true);
     setState(() {
       _resending = true;
       _sendError = '';
@@ -265,175 +376,99 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _verify() async {
-    if (_otp.text.length < (_hubOtp ? 6 : 4)) {
-      showAlert(context, 'Invalid OTP', 'Enter the OTP sent to your phone');
+    if (_otp.text.length < (_hubOtp || _intl ? 6 : 4)) {
+      setState(() => _sendError = 'Enter the OTP sent to your phone');
       return;
+    }
+    if (_intl) {
+      final id = _verificationId;
+      if (id == null) {
+        setState(() => _sendError = 'The code has expired. Tap Resend.');
+        return;
+      }
+      return _finishFirebase(PhoneAuthProvider.credential(verificationId: id, smsCode: _otp.text));
     }
     setState(() => _loading = true);
     final auth = context.read<AuthState>();
     try {
       final res = await Api.post(
           _hubOtp ? '/hub/otp/verify' : '/auth/otp/verify', {'phone': _cleaned, 'otp': _otp.text});
-      final d = unwrapMap(res);
-      final token = d['token'] ?? (res is Map ? res['token'] : null);
-      final user = d['user'] ?? (res is Map ? res['user'] : null);
-      if (token == null) throw ApiException('No token received');
-      OtpAutofill.stop();
-      await auth.login('$token', user is Map ? Map<String, dynamic>.from(user) : null);
-      // Pondy Pass: the same number logs in to Rent Pondy / Pondy Property too
-      await HubLogin.saveFromResponse(res, _cleaned);
-      final hasRole = await auth.hasSavedRole();
-      if (!mounted) return;
-      if (hasRole) {
-        JobNav.toMain(context);
-      } else {
-        JobNav.replace(context, const RoleSelectScreen(), name: 'role');
-      }
+      await _loggedIn(res, auth);
     } catch (e) {
-      final msg = e is ApiException ? e.message : 'Invalid OTP. Please try again.';
-      if (!mounted) return;
-      if (RegExp('deactivat|disabled|blocked|suspend', caseSensitive: false).hasMatch(msg)) {
-        showAlert(context, 'Account Disabled', '$msg\n\nContact admin for support.');
-      } else {
-        showAlert(context, 'Wrong OTP', msg);
-      }
+      _loginError(e);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: C.slate50,
-      body: SafeArea(
-        child: Column(children: [
-          // Rent | Property | Jobs - move between the apps before signing in.
-          const PondyAppStrip(current: PondyApp.job),
-          Expanded(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
-                child: Container(
-                  constraints: const BoxConstraints(maxWidth: 440),
-                  padding: const EdgeInsets.all(28),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 16, offset: Offset(0, 4))],
-                  ),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Center(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: Image.asset('assets/hub_pj/images/pondyjob_logo.png', width: 64, height: 64, fit: BoxFit.cover),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Center(
-                      child: Text.rich(TextSpan(children: [
-                        TextSpan(text: 'PONDY', style: TextStyle(color: C.pink)),
-                        TextSpan(text: 'JOB', style: TextStyle(color: C.red)),
-                      ]), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                    ),
-                    const SizedBox(height: 24),
-                    if (_step == 'phone') ..._phoneStep() else ..._otpStep(),
-                  ]),
-                ),
-              ),
-            ),
-          ),
-        ]),
-      ),
-    );
+  Future<void> _loggedIn(dynamic res, AuthState auth) async {
+    final d = unwrapMap(res);
+    final token = d['token'] ?? (res is Map ? res['token'] : null);
+    final user = d['user'] ?? (res is Map ? res['user'] : null);
+    if (token == null) throw ApiException('No token received');
+    OtpAutofill.stop();
+    await auth.login('$token', user is Map ? Map<String, dynamic>.from(user) : null);
+    // Pondy Pass: the same number logs in to Rent Pondy / Pondy Property too
+    // (Indian numbers only; the server sends no ticket for the others).
+    if (!_intl) await HubLogin.saveFromResponse(res, _cleaned);
+    final hasRole = await auth.hasSavedRole();
+    if (!mounted) return;
+    if (hasRole) {
+      JobNav.toMain(context);
+    } else {
+      JobNav.replace(context, const RoleSelectScreen(), name: 'role');
+    }
   }
 
-  Widget _error() => _sendError.isEmpty
-      ? const SizedBox.shrink()
-      : Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: C.redSoft, borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFFFECACA))),
-          child: Text(_step == 'otp' ? '⚠️ $_sendError' : _sendError, style: const TextStyle(color: C.red, fontWeight: FontWeight.w600, fontSize: 13)),
-        );
+  void _loginError(Object e) {
+    final msg = e is ApiException ? e.message : 'Invalid OTP. Please try again.';
+    if (!mounted) return;
+    if (RegExp('deactivat|disabled|blocked|suspend', caseSensitive: false).hasMatch(msg)) {
+      showAlert(context, 'Account Disabled', '$msg\n\nContact admin for support.');
+    } else {
+      setState(() => _sendError = msg);
+    }
+  }
 
-  List<Widget> _phoneStep() => [
-        const Text('Welcome 👋', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.slate800)),
-        const SizedBox(height: 6),
-        const Text('Enter your phone number to login with OTP', textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: C.slate500)),
-        const SizedBox(height: 24),
-        Container(
-          decoration: BoxDecoration(border: Border.all(color: C.slate200), borderRadius: BorderRadius.circular(12)),
-          child: Row(children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-              decoration: const BoxDecoration(color: C.slate50, border: Border(right: BorderSide(color: C.slate200))),
-              child: const Text('🇮🇳 +91', style: TextStyle(fontSize: 15, color: Color(0xFF374151), fontWeight: FontWeight.w600)),
-            ),
-            Expanded(
-              child: TextField(
-                controller: _phone,
-                keyboardType: TextInputType.phone,
-                maxLength: 10,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                onSubmitted: (_) => _sendOtp(),
-                style: const TextStyle(fontSize: 17, color: C.slate800),
-                decoration: const InputDecoration(
-                  hintText: '10-digit mobile number',
-                  border: InputBorder.none,
-                  counterText: '',
-                  contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                ),
-              ),
-            ),
-          ]),
-        ),
-        const SizedBox(height: 16),
-        _error(),
-        BigButton(label: 'Send OTP →', busy: _loading, color: C.pink, onPressed: _sendOtp),
-      ];
+  /// Back to the number page (back arrow, Edit chip, phone Back button).
+  void _backToPhone() => setState(() {
+        OtpAutofill.stop();
+        _step = 'phone';
+        _otp.clear();
+        _sendError = '';
+        _timer?.cancel();
+      });
 
-  List<Widget> _otpStep() => [
-        const Text('Enter OTP 🔐', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.slate800)),
-        const SizedBox(height: 6),
-        Text('Sent to +91 ${_phone.text}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, color: C.slate500)),
-        const SizedBox(height: 24),
-        _error(),
-        TextField(
-          controller: _otp,
-          autofocus: true,
-          autofillHints: const [AutofillHints.oneTimeCode],
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          textAlign: TextAlign.center,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          onSubmitted: (_) => _verify(),
-          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: 10, color: C.slate800),
-          decoration: inputDeco('Enter OTP').copyWith(hintStyle: const TextStyle(fontSize: 18, letterSpacing: 2, color: C.slate400)),
-        ),
-        const SizedBox(height: 16),
-        BigButton(label: 'Verify & Login →', busy: _loading, color: C.pink, onPressed: _verify),
-        const SizedBox(height: 14),
-        if (_countdown > 0)
-          Text('Resend OTP in ${_countdown}s', textAlign: TextAlign.center, style: const TextStyle(color: C.slate400, fontSize: 14))
-        else
-          TextButton(
-            onPressed: _resending ? null : _resend,
-            child: _resending
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: C.pink))
-                : const Text('🔄 Resend OTP', style: TextStyle(color: C.pink, fontSize: 15, fontWeight: FontWeight.w700)),
-          ),
-        TextButton(
-          onPressed: () => setState(() {
-            OtpAutofill.stop();
-            _step = 'phone';
-            _otp.clear();
-            _sendError = '';
-            _timer?.cancel();
-          }),
-          child: const Text('← Change number', style: TextStyle(color: C.slate500, fontSize: 15)),
-        ),
-      ];
+  // The Pondy apps' shared login page (lib/hub/pondy_login.dart): the same
+  // page as Rent Pondy with the Pondy Job card (owner, 11 Dec 2026).
+  @override
+  Widget build(BuildContext context) {
+    return PondyLoginView(
+      app: PondyApp.job,
+      phoneCtrl: _phone,
+      otpCtrl: _otp,
+      country: _country,
+      // Other countries use Pondy Job's own Firebase project, so only in the
+      // installed Pondy Job app (not inside Rent Pondy / Pondy Property).
+      onCountry: PondyHub.host == PondyApp.job
+          ? (c) => setState(() {
+                _country = c;
+                _phone.clear();
+              })
+          : null,
+      otpSent: _step == 'otp',
+      loading: _loading || _resending,
+      otpError: _step == 'otp' && _sendError.isNotEmpty ? _sendError : null,
+      resendIn: _countdown,
+      onSend: _sendOtp,
+      onVerify: _verify,
+      onResend: _resend,
+      onBack: _backToPhone,
+      onOtpChanged: (_) {
+        if (_sendError.isNotEmpty) setState(() => _sendError = '');
+      },
+    );
+  }
 }
 
 class RoleSelectScreen extends StatefulWidget {
@@ -552,4 +587,44 @@ class _RoleSelectScreenState extends State<RoleSelectScreen> with SingleTickerPr
       ),
     );
   }
+}
+
+/// Splash loading dots (Expo SplashScreen dotLoop): 1, 2, 3 light up 300 ms
+/// apart, hold, then all fade back to 0.2.
+class _LoadingDots extends StatefulWidget {
+  const _LoadingDots();
+  @override
+  State<_LoadingDots> createState() => _LoadingDotsState();
+}
+
+class _LoadingDotsState extends State<_LoadingDots> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300))..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  double _op(int i, double t) {
+    final ms = t * 1300;
+    if (ms >= 1100) return 1 - 0.8 * ((ms - 1100) / 200);
+    final start = i * 300.0;
+    if (ms < start) return 0.2;
+    return 0.2 + 0.8 * ((ms - start) / 300).clamp(0.0, 1.0);
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _c,
+        builder: (_, _) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          for (var i = 0; i < 3; i++)
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: const Color(0xFF818CF8).withValues(alpha: _op(i, _c.value)), shape: BoxShape.circle),
+            ),
+        ]),
+      );
 }

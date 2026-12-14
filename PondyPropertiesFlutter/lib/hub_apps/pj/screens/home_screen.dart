@@ -232,7 +232,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               color: const Color(0xFFF0FDF4),
               padding: const EdgeInsets.only(top: 20, bottom: 12),
               child: Column(children: [
-                _header('Browse Categories', () => JobNav.goTab(JobTab.jobList, {'tab': 'all'})),
+                _header('Browse Categories', () => JobNav.goTab(JobTab.jobList)),
                 AutoScrollRow(
                   step: catW + 10,
                   interval: const Duration(milliseconds: 2000),
@@ -302,7 +302,7 @@ class _CandCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = str(c['preferred_location'], str(c['address_city']));
-    final exp = toNum(c['experience_years']) ?? 0;
+    final exp = expYears(c['experience_years']);
     return Container(
       width: width,
       padding: const EdgeInsets.all(10),
@@ -326,7 +326,7 @@ class _CandCard extends StatelessWidget {
         if (loc.isNotEmpty) Text('📍 $loc', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: C.slate500)),
         const SizedBox(height: 4),
         Wrap(spacing: 4, runSpacing: 4, alignment: WrapAlignment.center, children: [
-          if (exp > 0) Pill('$exp yr${exp > 1 ? 's' : ''}', bg: const Color(0xFFEDE9FE), fg: const Color(0xFF5B21B6)),
+          if (exp > 0) Pill(expShort(c['experience_years']), bg: const Color(0xFFEDE9FE), fg: const Color(0xFF5B21B6)),
           if (truthy(c['qualification'])) Pill(str(c['qualification']), bg: C.amberSoft, fg: const Color(0xFF5B21B6)),
         ]),
       ]),

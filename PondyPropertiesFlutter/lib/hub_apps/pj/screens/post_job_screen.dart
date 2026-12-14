@@ -18,6 +18,7 @@ import '../widgets/form_kit.dart';
 import '../widgets/ui.dart';
 import 'job_detail_screen.dart';
 import 'main_shell.dart';
+import 'company_screens.dart' show CreateCompanyScreen;
 import 'points_screens.dart';
 import 'start_screens.dart';
 
@@ -70,7 +71,9 @@ String _genDescription(FormModel f) {
   final loc = str(f.s('location'), str(f.s('company_address_city'), 'Puducherry'));
   final ind = f.s('industry') == 'Any Industry' ? '' : f.s('industry');
   final ef = f.s('experience_from'), et = f.s('experience_to');
-  final exp = ef == 'Fresher' ? 'fresher' : ef.isNotEmpty ? '$ef${et.isNotEmpty ? '–$et' : '+'} yrs' : '';
+  final exp = (ef == 'Fresher' || ef == '0') && (et.isEmpty || et == '0' || et == 'Fresher')
+      ? 'fresher'
+      : ef.isNotEmpty ? '$ef${et.isNotEmpty ? '–$et' : '+'} yrs' : '';
   final sal = !f.b('salary_based_on_experience') && f.s('salary_min').isNotEmpty && f.s('salary_max').isNotEmpty
       ? '${fmtInr(f.s('salary_min'))}–${fmtInr(f.s('salary_max'))}/mo'
       : '';
@@ -202,6 +205,9 @@ class _PostJobScreenState extends State<PostJobScreen> {
       final req = str(j['requirements']).split(RegExp(r'[,;\n]+')).map((s) => s.trim()).where((s) => s.length > 2 && s.length < 80);
       base.addAll({
         'title': str(j['title']), 'category_id': str(j['category_id']), 'job_type': str(j['job_type']), 'gender': str(j['gender']),
+        // Industry = the job's category (_matchCategory maps it back); without
+        // it every edit asked for Industry again and cleared the category.
+        'industry': str(j['category_name'], 'Any Industry'), 'category_name': str(j['category_name']),
         'qualification': str(j['qualification']), 'experience_from': exp.isNotEmpty ? exp[0] : '', 'experience_to': exp.length > 1 ? exp[1] : '',
         'vacancies': str(j['vacancies'], '1'), 'salary_based_on_experience': isSalaryByExperience(j),
         'salary_min': truthy(j['salary_min']) ? '${j['salary_min']}' : '', 'salary_max': truthy(j['salary_max']) ? '${j['salary_max']}' : '',
@@ -226,6 +232,25 @@ class _PostJobScreenState extends State<PostJobScreen> {
   }
 
   /// Fill the empty fields from the company profile.
+  /// "Create company profile now ->", then check again on the way back
+  /// (Expo re-checks /users/{id}/company when the screen is focused).
+  Future<void> _createCompanyNow() async {
+    await JobNav.push(context, const CreateCompanyScreen());
+    if (!mounted) return;
+    final uid = context.read<AuthState>().userId;
+    if (uid == null) return;
+    try {
+      final d = unwrapMap(await Api.get('/users/$uid/company'));
+      if (d['id'] != null && mounted) {
+        setState(() {
+          _company = d;
+          _hasCompany = true;
+          _applyCompany(d);
+        });
+      }
+    } catch (_) {}
+  }
+
   void _applyCompany(Json co) {
     if (_isEdit) return;
     final hrs = str(co['office_hours']).split(RegExp(r'\s*-\s*'));
@@ -235,11 +260,17 @@ class _PostJobScreenState extends State<PostJobScreen> {
       if (f.s(k).isEmpty && v.isNotEmpty) f.set(k, v);
     }
     fill('industry', str(co['industry']));
-    fill('contact_phone', str(user['phone']));
+    // Expo: the contact number is always the signed-in employer's.
+    if (str(user['phone']).isNotEmpty) f.set('contact_phone', str(user['phone']));
     fill('contact_phone_alt', str(co['phone_alt']));
     fill('contact_email', str(co['email'], str(user['email'])));
+    // A duplicated job keeps its own address; a new one takes the company's.
     for (final k in ['door', 'street', 'area', 'city', 'state', 'pincode', 'landmark']) {
-      f.set('company_address_$k', str(co['address_$k']));
+      if (widget.duplicateJob != null) {
+        fill('company_address_$k', str(co['address_$k']));
+      } else {
+        f.set('company_address_$k', str(co['address_$k']));
+      }
     }
     fill('location', str(co['address_city'], str(co['address_area'])));
     fill('company_hours_from', hf);
@@ -277,6 +308,14 @@ class _PostJobScreenState extends State<PostJobScreen> {
     if (_isEdit) return;
     _draftTimer?.cancel();
     _draftTimer = Timer(const Duration(milliseconds: 1500), () => Drafts.write(_draftKey, f.toJson()));
+  }
+
+  static String _expLevel(String from) {
+    final n = num.tryParse(from.replaceAll(RegExp(r'[^0-9.]'), '')) ?? 0;
+    if (n <= 0) return 'entry';
+    if (n < 5) return 'mid';
+    if (n < 10) return 'senior';
+    return 'lead';
   }
 
   void _set(String k, dynamic v) {
@@ -318,8 +357,32 @@ class _PostJobScreenState extends State<PostJobScreen> {
         showAlert(context, 'Salary', 'Enter a valid salary minimum.');
         return false;
       }
-      if (mx < mn) f.set('salary_max', '$mn');
+      if (mx < mn) {
+        showAlert(context, 'Salary', 'Maximum salary cannot be less than the minimum.');
+        return false;
+      }
     }
+    num? expNum(String s) => s.toLowerCase() == 'fresher' ? 0 : num.tryParse(s);
+    final ef = expNum(f.s('experience_from')), et = expNum(f.s('experience_to'));
+    if (ef != null && et != null && et < ef) {
+      showAlert(context, 'Experience', '"Experience To" cannot be less than "Experience From".');
+      return false;
+    }
+    final dl = parseMdy(f.s('application_deadline'));
+    final today = DateTime.now();
+    if (dl != null && dl.isBefore(DateTime(today.year, today.month, today.day))) {
+      showAlert(context, 'Application Deadline', 'The deadline is already past. Pick today or a later date, or leave it blank.');
+      return false;
+    }
+    final iv = parseMdy(f.s('interview_date')), ivEnd = parseMdy(f.s('interview_end_date'));
+    if (iv != null && ivEnd != null && ivEnd.isBefore(iv)) {
+      showAlert(context, 'Interview Dates', 'The interview end date cannot be before the interview date.');
+      return false;
+    }
+    // The auto description was made before the title etc. were typed: make it
+    // again from the finished form, so the posted job does not read
+    // "We are hiring a this role".
+    if (_autoDesc) f.set('description', _genDescription(f));
     return true;
   }
 
@@ -337,6 +400,8 @@ class _PostJobScreenState extends State<PostJobScreen> {
         'job_timing': range('job_timing_from', 'job_timing_to'),
         'company_hours': range('company_hours_from', 'company_hours_to'),
         'experience_years': ef.isEmpty ? null : (et.isNotEmpty ? '$ef - $et Years' : '$ef Years'),
+        // Without it the server saved every job as 'entry' = fresher.
+        'experience_level': _expLevel(ef),
         'salary_min': f.s('salary_min').isEmpty ? null : num.tryParse(f.s('salary_min')),
         'salary_max': f.s('salary_max').isEmpty ? null : num.tryParse(f.s('salary_max')),
         'salary_currency': str(f.s('salary_currency'), 'INR'),
@@ -603,7 +668,7 @@ class _PostJobScreenState extends State<PostJobScreen> {
             const SizedBox(width: 12),
             Expanded(child: Field(label: 'Salary Max (₹) *', controller: f.c('salary_max'), digitsOnly: true, hint: 'e.g. 25000')),
           ])),
-        DateField(label: 'Application Deadline', value: f.s('application_deadline'), hint: 'Leave blank for no deadline', onChanged: (v) => _set('application_deadline', v)),
+        DateField(label: 'Application Deadline', noPast: true, value: f.s('application_deadline'), hint: 'Leave blank for no deadline', onChanged: (v) => _set('application_deadline', v)),
       ]),
       FormSection(title: 'Description & Skills', icon: '📝', children: [
         Row(children: [
@@ -662,8 +727,16 @@ class _PostJobScreenState extends State<PostJobScreen> {
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(color: const Color(0xFFEFF6FF), borderRadius: BorderRadius.circular(12)),
-            child: const Text('📋 No company profile yet\nEnter your office address below (City & Pincode are required). You can save it as your company profile later from My Profile.',
-                style: TextStyle(fontSize: 13, color: Color(0xFF1D4ED8))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('📋 No company profile yet\nEnter your office address below (City & Pincode are required). You can save it as your company profile later from My Profile.',
+                  style: TextStyle(fontSize: 13, color: Color(0xFF1D4ED8))),
+              const SizedBox(height: 8),
+              GestureDetector(
+                onTap: _createCompanyNow,
+                child: const Text('Create company profile now →',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF1D4ED8), decoration: TextDecoration.underline)),
+              ),
+            ]),
           ),
         if (filled.isNotEmpty)
           Container(
@@ -698,9 +771,9 @@ class _PostJobScreenState extends State<PostJobScreen> {
           },
         ),
         Row(children: [
-          Expanded(child: DateField(label: 'Interview Date', value: f.s('interview_date'), onChanged: (v) => _set('interview_date', v))),
+          Expanded(child: DateField(label: 'Interview Date', noPast: true, value: f.s('interview_date'), onChanged: (v) => _set('interview_date', v))),
           const SizedBox(width: 12),
-          Expanded(child: DateField(label: 'End Date', value: f.s('interview_end_date'), onChanged: (v) => _set('interview_end_date', v))),
+          Expanded(child: DateField(label: 'End Date', noPast: true, value: f.s('interview_end_date'), onChanged: (v) => _set('interview_end_date', v))),
         ]),
         Row(children: [
           Expanded(child: _picker('Interview Time From', 'interview_time', _m(kTimeOptions), hint: 'Start time')),
@@ -800,7 +873,11 @@ class _PostJobScreenState extends State<PostJobScreen> {
         : f.s('salary_min').isNotEmpty
             ? '${fmtInr(f.s('salary_min'))} – ${fmtInr(f.s('salary_max'))}'
             : '—';
-    final exp = f.s('experience_from').isEmpty ? '—' : '${f.s('experience_from')}${f.s('experience_to').isNotEmpty ? ' – ${f.s('experience_to')}' : ''} yrs';
+    final exp = f.s('experience_from').isEmpty
+        ? '—'
+        : f.s('experience_from') == 'Fresher' || f.s('experience_from') == '0'
+            ? 'Fresher'
+            : '${f.s('experience_from')}${f.s('experience_to').isNotEmpty ? ' – ${f.s('experience_to')}' : ''} yrs';
     final slides = f.s('description').split('\n\n').where((s) => s.isNotEmpty).toList();
     return ListView(padding: EdgeInsets.only(bottom: tabBarSpace(context)), children: [
       Container(
@@ -830,19 +907,33 @@ class _PostJobScreenState extends State<PostJobScreen> {
           KV('🎓 Qualification', f.s('qualification')),
           KV('🎂 Age', '${f.s('age_min')} – ${f.s('age_max')} yrs'),
           KV('🕐 Timing', f.s('job_timing_from').isNotEmpty ? '${f.s('job_timing_from')} - ${f.s('job_timing_to')}' : null),
+          KV('🏢 Company Hours', f.s('company_hours_from').isNotEmpty ? '${f.s('company_hours_from')} - ${f.s('company_hours_to')}' : null),
           KV('📅 Deadline', f.s('application_deadline')),
           KV('🗣️ Languages', f.list('languages').join(', ')),
+          KV('✍️ Posted By', f.s('posted_by')),
           if (f.list('skills').isNotEmpty) ...[
+            const SizedBox(height: 10),
+            const Text('Requirements & Skills', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: C.slate700)),
             const SizedBox(height: 6),
             Wrap(spacing: 6, runSpacing: 6, children: [for (final s in f.list('skills')) Pill(s, bg: C.indigoSoft, fg: C.indigoDark)]),
           ],
-          if (slides.isNotEmpty) ...[const SizedBox(height: 12), SlideCarousel(slides: slides, labels: const ['🇬🇧 English', '🇮🇳 Tamil'])],
+          const SizedBox(height: 12),
+          if (slides.isNotEmpty)
+            SlideCarousel(slides: slides, labels: const ['🇬🇧 English', '🇮🇳 Tamil'], fullHeight: true)
+          else
+            const Text('Description: Not available', style: TextStyle(color: C.slate500)),
           const Divider(height: 24),
           KV('🏢 Address', _companyAddress()),
-          KV('🎤 Interview', [_interviewTypes[f.s('interview_type')], f.s('interview_date'), f.s('interview_time')].where((e) => e != null && e.isNotEmpty).join(' · ')),
+          KV('🎤 Interview', [
+            _interviewTypes[f.s('interview_type')],
+            [f.s('interview_date'), f.s('interview_end_date')].where((e) => e.isNotEmpty).join(' – '),
+            [f.s('interview_time'), f.s('interview_time_to')].where((e) => e.isNotEmpty).join(' – '),
+          ].where((e) => e != null && e.isNotEmpty).join(' · ')),
           KV('📍 Venue', f.s('interview_address')),
+          KV('📝 Notes', f.s('interview_notes')),
           KV('👤 Contact', f.s('contact_person')),
-          KV('📞 Phone', f.s('contact_phone')),
+          KV('📞 Phone', f.s('contact_phone').isEmpty ? null : '+91 ${f.s('contact_phone')}'),
+          KV('📱 Phone (Alt)', f.s('contact_phone_alt').isEmpty ? null : '+91 ${f.s('contact_phone_alt')}'),
           KV('✉️ Email', f.s('contact_email')),
         ]),
       ),
@@ -851,9 +942,9 @@ class _PostJobScreenState extends State<PostJobScreen> {
           margin: const EdgeInsets.fromLTRB(16, 2, 16, 0),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(color: C.indigoSoft, borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFC7D2FE))),
-          child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('💎 Posting uses 100 points', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.indigoDark)),
-            Text('This job goes live immediately after posting.', style: TextStyle(fontSize: 12, color: Color(0xFF4338CA))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('💎 Posting uses $_postCost points', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.indigoDark)),
+            const Text('This job goes live immediately after posting.', style: TextStyle(fontSize: 12, color: Color(0xFF4338CA))),
           ]),
         ),
       Padding(

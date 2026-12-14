@@ -54,7 +54,13 @@ class SeekerScreen extends StatefulWidget {
   State<SeekerScreen> createState() => _SeekerScreenState();
 }
 
-class _SeekerScreenState extends State<SeekerScreen> {
+class _SeekerScreenState extends State<SeekerScreen> with TabFocus<SeekerScreen> {
+  @override
+  JobTab get focusTab => JobTab.seeker;
+
+  @override
+  void onTabFocus() => _load(quiet: true);
+
   Json? _profile;
   List<Json> _apps = [];
   List<Json> _saved = [];
@@ -72,16 +78,18 @@ class _SeekerScreenState extends State<SeekerScreen> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool quiet = false}) async {
     final auth = context.read<AuthState>();
     if (!auth.isLoggedIn) {
       setState(() => _loading = false);
       return;
     }
-    setState(() {
-      _loading = true;
-      _jobsLoading = true;
-    });
+    if (!quiet) {
+      setState(() {
+        _loading = true;
+        _jobsLoading = true;
+      });
+    }
     final uid = auth.userId;
     Api.get('/user-panel/job-assistants').then((r) {
       final d = r is Map && r['data'] is Map ? r['data']['data'] : null;
@@ -147,7 +155,7 @@ class _SeekerScreenState extends State<SeekerScreen> {
     final p = _profile;
     final name = displayName(p?['name'] ?? user?['name'], 'Job Seeker');
     final avatar = resolveUrl(p?['avatar_url'] ?? user?['avatar_url']);
-    final resume = resolveUrl(p?['resume_url']);
+    final resume = resolveDocUrl(p?['resume_url']);
     final score = seekerScore(p);
     return TabBack(
       tab: JobTab.seeker,
@@ -371,7 +379,7 @@ class _SeekerScreenState extends State<SeekerScreen> {
     return _row(
       title: str(a['job_title'] ?? a['title']),
       id: a['job_id'],
-      meta: [a['company_name'], fmtDate(a['applied_at'])].where(truthy).join(' · '),
+      meta: [a['company_name'], fmtDate(a['applied_at'] ?? a['created_at'])].where(truthy).join(' · '),
       status: st,
       onTap: a['job_id'] == null ? null : () => openJob(context, a['job_id']),
     );
@@ -445,8 +453,8 @@ class _SeekerScreenState extends State<SeekerScreen> {
     final user = context.read<AuthState>().user;
     final name = displayName(p?['name'] ?? user?['name'], 'Job Seeker');
     final avatar = resolveUrl(p?['avatar_url'] ?? user?['avatar_url']);
-    final resume = resolveUrl(p?['resume_url']);
-    final cert = resolveUrl(p?['certificate_url']);
+    final resume = resolveDocUrl(p?['resume_url']);
+    final cert = resolveDocUrl(p?['certificate_url']);
     final skills = parseList(p?['skills']);
     Widget section(String t) => Padding(padding: const EdgeInsets.only(top: 16, bottom: 6), child: Text(t, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: C.indigo)));
     String? v(String k) => truthy(p?[k]) ? str(p![k]) : null;
