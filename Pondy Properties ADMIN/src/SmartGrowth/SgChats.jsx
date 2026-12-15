@@ -499,11 +499,11 @@ export default function SgChats() {
                   <div className="sg-mini" style={{ maxWidth: 420 }}>
                     {who.properties && who.properties.length > 0 && (
                       <div>🏠 {who.properties.slice(0, 4).map((p) => (
-                        <span key={p.rentId} className="me-2">Rent ID <b>{p.rentId}</b> <StatusPill status={p.status} /></span>
+                        <span key={p.rentId} className="me-2">PPC ID <b>{p.rentId}</b> <StatusPill status={p.status} /></span>
                       ))}{who.properties.length > 4 ? '+' + (who.properties.length - 4) + ' more' : ''}</div>
                     )}
-                    {who.tenant && <div>🔑 Tenant RA <b>{who.tenant.raId}</b> <StatusPill status={who.tenant.status} />{who.tenant.area ? ' · ' + who.tenant.area : ''}</div>}
-                    {!(who.properties && who.properties.length) && !who.tenant && <div>Not a listed owner or tenant on Rent Pondy.</div>}
+                    {who.tenant && <div>🔑 Buyer BA <b>{who.tenant.raId}</b> <StatusPill status={who.tenant.status} />{who.tenant.area ? ' · ' + who.tenant.area : ''}</div>}
+                    {!(who.properties && who.properties.length) && !who.tenant && <div>Not a listed owner or buyer on Pondy Property.</div>}
                   </div>
                 )}
                 {who && who.blocked && <Badge bg="danger">Blocked</Badge>}

@@ -55,7 +55,7 @@ const DEFAULT_VARS = { 1: 'ref', 2: 'status', 3: 'when_date' };
 
 const CATALOGUE = {
   property_added:   { label: 'Listing added', help: 'The owner, when they add a property on the website or in the app. Listings keyed in or bulk-uploaded by the office are left out.', status: 'Your property was added and is waiting for approval', cap: 1 },
-  property_approved:{ label: 'Listing approved', help: 'The owner, when their listing goes live (status Approved).', status: 'Your property is approved and now visible to buyers', cap: 1, state: 'active' },
+  property_approved:{ label: 'Listing approved', help: 'The owner, when their listing goes live (status Approved). AdExpress / bulk-imported listings are left out.', status: 'Your property is approved and now visible to buyers', cap: 1, state: 'active' },
   interest:         { label: 'Interest received', help: 'The owner, when a buyer sends interest in their listing. Once per buyer.', status: 'A buyer ({by}) is interested in your property', cap: 3 },
   contact_view:     { label: 'Contact viewed', help: 'The owner, when a buyer views their contact number. Once per buyer.', status: 'Your contact number was viewed by {by}', cap: 3 },
   shortlist:        { label: 'Shortlisted', help: 'The owner, when a buyer adds the listing to favourites. Once per buyer.', status: 'Your property was shortlisted by {by}', cap: 2 },
@@ -63,8 +63,8 @@ const CATALOGUE = {
   address_request:  { label: 'Address request', help: 'The owner, when a buyer asks for the address.', status: 'A buyer ({by}) asked for the address of your property', cap: 2 },
   offer:            { label: 'Offer raised', help: 'The owner, when a buyer offers a price. {price} is the offer.', status: 'A buyer ({by}) offered Rs. {price} for your property', cap: 2 },
   report_notice:    { label: 'Listing reported', help: 'The owner, when their listing is reported. Never says who reported it — {by} is not filled here.', status: 'A report about your property was received and is under review', cap: 1, anonymous: true },
-  property_expired: { label: 'Listing expired', help: 'The owner, when their listing expires.', status: 'Your property listing has expired — renew it to show it to buyers again', cap: 1, state: 'expired' },
-  buyer_added:      { label: 'Buyer requirement added', help: 'The buyer, when they post a requirement on the website or in the app.', status: 'Your property requirement was received — we will send you matching properties', cap: 1 },
+  property_expired: { label: 'Listing expired', help: 'The owner, when their listing expires. AdExpress / bulk-imported listings are left out.', status: 'Your property listing has expired', cap: 1, state: 'expired' },
+  buyer_added:      { label: 'Buyer requirement added', help: 'The buyer, when they post a requirement on the website or in the app.', status: 'Your property requirement was received', cap: 1 },
 };
 
 const mask = (p) => { const k = U.key10(p); return k.length === 10 ? k.slice(0, 2) + 'XXXXXX' + k.slice(8) : ''; };
@@ -109,6 +109,13 @@ function fill(spec, ev, a) {
 const propSel = 'phoneNumber ownerName ppcId area city createdAt updatedAt status createdBy addedBy bulkUploadId';
 const ev = (p, extra) => ({ to: p.phoneNumber, toName: p.ownerName, ppcId: p.ppcId, area: p.area || p.city || '', ...extra });
 
+// Listings the office IMPORTED (an AdExpress newspaper run or an Excel bulk
+// upload) carry a number that never asked Pondy Property for anything, so no
+// owner-facing message ever goes to them. Single listings keyed in by staff
+// for an owner who called are real owners and stay in. (owner, 15 Dec 2026)
+const imported = (p) => !!(p && (p.bulkUploadId || /adexpress/i.test(String(p.addedBy || ''))));
+const NOT_IMPORTED = { bulkUploadId: { $in: [null, ''] }, addedBy: { $not: /adexpress/i } };
+
 async function embedded(field, since, key) {
   const rows = await AddModel.find({ isDeleted: { $ne: true }, [field + '.date']: { $gte: since } }).select(propSel + ' ' + field).lean();
   const out = [];
@@ -116,6 +123,7 @@ async function embedded(field, since, key) {
     for (const x of p[field] || []) {
       if (!x || !x.date || new Date(x.date) < since) continue;
       if (U.key10(x.phoneNumber) === U.key10(p.phoneNumber)) continue;   // the owner on their own listing
+      if (imported(p)) continue;
       out.push(ev(p, { key: key + ':' + p._id + ':' + U.key10(x.phoneNumber), by: x.phoneNumber, at: x.date }));
     }
   }
@@ -123,7 +131,12 @@ async function embedded(field, since, key) {
 }
 
 async function byOwnerRequest(Model, since, key, extra) {
-  const rows = await Model.find({ createdAt: { $gte: since }, postedUserPhoneNumber: { $nin: [null, ''] } }).lean();
+  let rows = await Model.find({ createdAt: { $gte: since }, postedUserPhoneNumber: { $nin: [null, ''] } }).lean();
+  const ids = [...new Set(rows.map((r) => r.ppcId).filter((x) => x !== undefined && x !== null))];
+  if (ids.length) {
+    const skip = new Set((await AddModel.find({ ppcId: { $in: ids } }).select('ppcId addedBy bulkUploadId').lean()).filter(imported).map((p) => String(p.ppcId)));
+    rows = rows.filter((r) => !skip.has(String(r.ppcId)));
+  }
   return rows.map((r) => ({
     key: key + ':' + r._id, to: r.postedUserPhoneNumber, ppcId: r.ppcId, area: r.area || r.city || '',
     by: r.requesterPhoneNumber || r.phoneNumber, at: r.createdAt, ...(extra ? extra(r) : {}),
@@ -133,9 +146,9 @@ async function byOwnerRequest(Model, since, key, extra) {
 const EVENTS = {
   property_added: async (since) => (await AddModel.find({ isDeleted: { $ne: true }, createdAt: { $gte: since }, createdBy: 'User', bulkUploadId: { $in: [null, ''] }, addedBy: { $in: [null, ''] } }).select(propSel).lean())
     .map((p) => ev(p, { key: 'property_added:' + p._id, at: p.createdAt })),
-  property_approved: async (since) => (await AddModel.find({ isDeleted: { $ne: true }, status: 'active', updatedAt: { $gte: since } }).select(propSel).lean())
+  property_approved: async (since) => (await AddModel.find({ isDeleted: { $ne: true }, status: 'active', updatedAt: { $gte: since }, ...NOT_IMPORTED }).select(propSel).lean())
     .map((p) => ev(p, { key: 'property_approved:' + p._id, at: p.updatedAt })),
-  property_expired: async (since) => (await AddModel.find({ isDeleted: { $ne: true }, status: 'expired', updatedAt: { $gte: since } }).select(propSel).lean())
+  property_expired: async (since) => (await AddModel.find({ isDeleted: { $ne: true }, status: 'expired', updatedAt: { $gte: since }, ...NOT_IMPORTED }).select(propSel).lean())
     .map((p) => ev(p, { key: 'property_expired:' + p._id, at: p.updatedAt })),
   interest: (since) => embedded('interestRequests', since, 'interest'),
   contact_view: (since) => embedded('contactRequests', since, 'contact_view'),

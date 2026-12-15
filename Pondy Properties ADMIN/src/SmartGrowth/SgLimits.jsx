@@ -167,7 +167,7 @@ export default function SgLimits() {
         <h4>🛡️ Daily limits <span className="sg-mini">— how much one person hears from us</span></h4>
         <div className="sg-help">
           Two separate allowances, counted per number per day (India time). <b>Campaigns</b> are what you decide to
-          send; <b>action messages</b> tell an owner or tenant something happened on their own listing or requirement.
+          send; <b>action messages</b> tell an owner or buyer something happened on their own listing or requirement.
           They do not share a budget, so a promotion can never use up the room a real notification needs.{' '}
           <b>Replies are never held back</b> — a chat answer always goes, because refusing to answer someone who has
           just written is a silence they cannot explain. Those are still counted, so the totals below are the truth.

@@ -72,7 +72,7 @@ router.post('/sg/newuser/upload', upload.single('file'), async (req, res) => {
     }
     if (c.valid === 0) {
       await SgNuList.deleteOne({ _id: list._id });
-      return fail(res, 'Nobody in that file can be sent to: ' + c.invalid + ' invalid, ' + c.dup + ' duplicates, ' + c.member + ' already Rent Pondy users, ' + c.blocked + ' blocked.', { counts: c });
+      return fail(res, 'Nobody in that file can be sent to: ' + c.invalid + ' invalid, ' + c.dup + ' duplicates, ' + c.member + ' already Pondy Property users, ' + c.blocked + ' blocked.', { counts: c });
     }
     await SgNuList.updateOne({ _id: list._id }, {
       $set: { totalRows: c.total, validCount: c.valid, dupCount: c.dup, invalidCount: c.invalid, memberCount: c.member, blockedCount: c.blocked, status: 'paused' },

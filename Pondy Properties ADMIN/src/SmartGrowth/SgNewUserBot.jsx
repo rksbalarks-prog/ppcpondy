@@ -1,7 +1,7 @@
 // AI & Automation > Autobot > New User Bot — ported from PM_Matri_Admin's
 // autobot/newUserBot. An uploaded list of numbers — people who are not on
-// Rent Pondy yet — is sent one template a few at a time, inside the sending
-// hours, up to a daily limit. Numbers already on Rent Pondy, duplicates and
+// Pondy Property yet — is sent one template a few at a time, inside the sending
+// hours, up to a daily limit. Numbers already on Pondy Property, duplicates and
 // numbers that asked us to stop are left out at upload. A list is saved
 // paused; switching it on is a second decision.
 
@@ -140,7 +140,7 @@ function UploadCard({ tpl, onDone }) {
       <h4>⬆ Upload a new list</h4>
       <div className="sg-help">
         A sheet (.xlsx or .csv) with a column of <b>phone numbers</b>, and optionally a column of <b>names</b> — both are found by themselves.
-        Numbers that are already Rent Pondy users, duplicates and numbers that asked us to stop are left out and counted.
+        Numbers that are already Pondy Property users, duplicates and numbers that asked us to stop are left out and counted.
         The list is saved <b>paused</b>.
       </div>
       <Row className="g-2 mb-3">
@@ -154,7 +154,7 @@ function UploadCard({ tpl, onDone }) {
         <Tiles items={[
           { n: counts.total, l: 'Rows in the file' }, { n: counts.valid, l: 'To send', kind: 'good' },
           { n: counts.dup, l: 'Duplicates' }, { n: counts.invalid, l: 'Not a mobile number', kind: counts.invalid ? 'bad' : '' },
-          { n: counts.member, l: 'Already on Rent Pondy' }, { n: counts.blocked, l: 'Asked us to stop' },
+          { n: counts.member, l: 'Already on Pondy Property' }, { n: counts.blocked, l: 'Asked us to stop' },
         ]} />
       )}
     </div>
@@ -229,7 +229,7 @@ export default function SgNewUserBot() {
   };
 
   return (
-    <SgPage title="New User Bot" sub="Welcome people who are not on Rent Pondy yet — an uploaded list, a few at a time" right={<ReportLink query="src=newuser" />}>
+    <SgPage title="New User Bot" sub="Welcome people who are not on Pondy Property yet — an uploaded list, a few at a time" right={<ReportLink query="src=newuser" />}>
       {d && <RunnerBanners runner={d.runner} health={d.health} />}
       <UploadCard tpl={tpl} onDone={load} />
 

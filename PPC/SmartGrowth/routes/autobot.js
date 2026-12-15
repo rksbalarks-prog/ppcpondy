@@ -41,7 +41,7 @@ router.get('/sg/autobot/audience', async (req, res) => {
       if (p.blocked) return res.json({ status: 'success', count: 0, only: true, who: p.phone + ' — has asked us to stop, so nothing will be sent.' });
       return res.json({
         status: 'success', count: 1, only: true, phone: p.phone,
-        who: p.phone + (p.name ? ' — ' + p.name : '') + (p.rentId !== undefined ? ' — Rent ID ' + p.rentId : '') + (p.known ? '' : ' — not a Rent Pondy user yet'),
+        who: p.phone + (p.name ? ' — ' + p.name : '') + (p.rentId !== undefined ? ' — PPC ID ' + p.rentId : '') + (p.known ? '' : ' — not a Pondy Property user yet'),
       });
     }
     const rows = await audience.list(String(req.query.segment || 'all'), String(req.query.plan || ''));

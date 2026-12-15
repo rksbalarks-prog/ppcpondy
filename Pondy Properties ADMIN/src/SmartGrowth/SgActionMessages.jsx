@@ -1,7 +1,7 @@
 // Communication > WhatsApp > Action Messages — ported from PM_Matri_Admin's
-// whatsapp/actionMessages, with Rent Pondy's own events.
+// whatsapp/actionMessages, with Pondy Property's own events.
 //
-// What an owner or tenant is told on WhatsApp when something happens to their
+// What an owner or buyer is told on WhatsApp when something happens to their
 // own listing or requirement — from the website and the app alike. The
 // sending is the backend's scheduler (engine/actions.js); this page only
 // decides which actions run, with which template, wording and allowance.
@@ -31,12 +31,12 @@ function sampleValue(spec, a) {
   if (spec.startsWith('text:')) return spec.slice(5);
   switch (spec) {
     case 'to_name': return SAMPLE.toName.split(' ')[0];
-    case 'ref': return a.key === 'tenant_added' ? 'RA 56' : 'Rent ID ' + SAMPLE.rentId;
-    case 'rent_id': return String(SAMPLE.rentId);
+    case 'ref': return a.key === 'buyer_added' ? 'BA 56' : 'PPC ID ' + SAMPLE.rentId;
+    case 'ppc_id': case 'rent_id': return String(SAMPLE.rentId);
     case 'status': return String(a.status || '')
       .replace(/\{by\}/g, a.anonymous ? 'someone' : maskSample(SAMPLE.by))
       .replace(/\{price\}/g, String(SAMPLE.price))
-      .replace(/\{rent_id\}/g, String(SAMPLE.rentId));
+      .replace(/\{(ppc|rent)_id\}/g, String(SAMPLE.rentId));
     case 'when_date': return ddmmyyyy();
     case 'by_masked': return a.anonymous ? '' : maskSample(SAMPLE.by);
     case 'price': return String(SAMPLE.price);
@@ -93,7 +93,7 @@ function ActionCard({ a, set, templates, fields, utilityOnly, today }) {
         <Col lg={6}>
           {t ? (
             <>
-              <div className="sg-mini mb-1">Preview with a made-up event (owner Ravi, Rent ID {SAMPLE.rentId}, tenant {maskSample(SAMPLE.by)}):</div>
+              <div className="sg-mini mb-1">Preview with a made-up event (owner Ravi, PPC ID {SAMPLE.rentId}, buyer {maskSample(SAMPLE.by)}):</div>
               <TemplatePreview t={t} vars={vals} />
             </>
           ) : (
@@ -153,7 +153,7 @@ export default function SgActionMessages() {
   const s = (data && data.settings) || {};
 
   return (
-    <SgPage title="Action Messages" sub="What an owner or tenant is told when something happens on their listing — website and app alike">
+    <SgPage title="Action Messages" sub="What an owner or buyer is told when something happens on their listing — website and app alike">
       {data && !s.runner && (
         <div className="sg-banner warn">
           <div>
@@ -186,9 +186,9 @@ export default function SgActionMessages() {
         <div className="sg-help mt-3 mb-0">
           <b>Per day</b> is this action&apos;s own allowance per person (0 = only the overall limit applies). In a
           {' '}<b>Status</b> line, <code>{'{by}'}</code> becomes the other person&apos;s number masked (98XXXXXX21),
-          {' '}<code>{'{price}'}</code> the offered rent, <code>{'{rent_id}'}</code> the Rent ID.
+          {' '}<code>{'{price}'}</code> the offered price, <code>{'{ppc_id}'}</code> the PPC ID.
           {data && data.utilityOnly ? <> Only templates Meta filed as <b>UTILITY</b> are sent — MARKETING is charged at the higher rate.</> : null}
-          {' '}Each event is told once: a second view by the same tenant sends nothing.{' '}
+          {' '}Each event is told once: a second view by the same buyer sends nothing.{' '}
           <b>Switching an action on for the first time sends nothing for what already happened</b> — only events from
           then on, and never anything older than 48 hours.
         </div>

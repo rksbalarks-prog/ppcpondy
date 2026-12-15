@@ -229,7 +229,7 @@ export default function SgMedia() {
           </p>
           <div className="sg-banner warn mb-0">
             <div>
-              <b>Only delete what you know is Rent Pondy&apos;s</b>
+              <b>Only delete what you know is Pondy Property&apos;s</b>
               If this SmartGrowth account is shared with another business, their files are here too — and this panel
               cannot see which of theirs are still in use.
             </div>

@@ -144,7 +144,7 @@ router.get('/sg/templates/print', async (req, res) => {
       <td class="msg">${r.parts.header ? `<div class="h">${esc(r.parts.header)}</div>` : ''}${esc(r.parts.body)}${r.parts.footer ? `<div class="f">${esc(r.parts.footer)}</div>` : ''}${r.parts.buttons.map((b) => `<span class="b">${esc(b.text || b.type)}</span>`).join('')}</td>
     </tr>`).join('');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(`<!doctype html><html><head><meta charset="utf-8"><title>WhatsApp templates — Rent Pondy</title>
+    res.send(`<!doctype html><html><head><meta charset="utf-8"><title>WhatsApp templates — Pondy Property</title>
 <style>
 body{font-family:Arial,'Noto Sans Tamil',sans-serif;margin:24px;color:#222}
 h1{font-size:18px;margin:0 0 4px}.sub{color:#666;font-size:12px;margin-bottom:14px}

@@ -167,7 +167,7 @@ function Builder({ show, initial, onHide, onSaved }) {
         <Row className="g-3">
           <Col lg={7}>
             <h6 className="mb-1">Name, category and language</h6>
-            <Form.Control size="sm" className="mb-1" placeholder="tenant_visit_reminder" maxLength={512} value={f.name} disabled={editing}
+            <Form.Control size="sm" className="mb-1" placeholder="buyer_visit_reminder" maxLength={512} value={f.name} disabled={editing}
               onChange={(e) => set({ name: cleanName(e.target.value) })} />
             <div className="sg-mini mb-2">Lowercase letters, numbers and underscores. A template is referred to by its name for good — it cannot be renamed{editing ? ', and the language is fixed too' : ''}.</div>
             <Row className="g-2 mb-1">
@@ -202,7 +202,7 @@ function Builder({ show, initial, onHide, onSaved }) {
 
             <h6 className="mb-1">Body <span className="sg-mini">required · {f.body.length}/{BODY_MAX}</span></h6>
             <Form.Control as="textarea" rows={5} size="sm" className="mb-1" maxLength={BODY_MAX + 50}
-              placeholder="Hello {{1}}, your Rent Pondy listing {{2}} expires soon. Renew it to keep it visible to tenants."
+              placeholder="Hello {{1}}, your Pondy Property listing {{2}} expires soon. Renew it to keep it visible to buyers."
               value={f.body} onChange={(e) => set({ body: e.target.value })} style={f.body.length > BODY_MAX ? { borderColor: '#c0392b' } : null} />
             <div className="d-flex align-items-center gap-2 mb-2">
               <Button size="sm" variant="outline-secondary" onClick={addVar}>➕ Add a variable</Button>
@@ -218,7 +218,7 @@ function Builder({ show, initial, onHide, onSaved }) {
             )}
 
             <h6 className="mb-1">Footer <span className="sg-mini">optional, small grey line · {f.footer.length}/{FOOTER_MAX}</span></h6>
-            <Form.Control size="sm" className="mb-3" maxLength={FOOTER_MAX} placeholder="Rent Pondy" value={f.footer} onChange={(e) => set({ footer: e.target.value })} />
+            <Form.Control size="sm" className="mb-3" maxLength={FOOTER_MAX} placeholder="Pondy Property" value={f.footer} onChange={(e) => set({ footer: e.target.value })} />
 
             <h6 className="mb-1">Buttons <span className="sg-mini">optional</span></h6>
             {f.buttons.map((b, i) => (

@@ -53,7 +53,7 @@ router.get('/sg/report/export', async (req, res) => {
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="whatsapp-campaign-report-${U.istCompact()}.csv"`);
     const cell = (v) => { const s = v === undefined || v === null ? '' : String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    res.write('﻿' + ['When', 'Number', 'Rent Pondy user', 'Status', 'Reason', 'Replied', 'Campaign', 'Sent from', 'Template'].join(',') + '\r\n');
+    res.write('﻿' + ['When', 'Number', 'Pondy Property user', 'Status', 'Reason', 'Replied', 'Campaign', 'Sent from', 'Template'].join(',') + '\r\n');
     for await (const m of report.cursor(req.query)) {
       res.write([U.istStamp(m.at), /^\d+$/.test(m.phone) ? U.e164(m.phone) : m.phone, m.known ? 'yes' : '', m.status, m.error || '',
         m.replied ? 'yes' : '', m.campaignName, report.SOURCES[m.source] || m.source, m.templateName || ''].map(cell).join(',') + '\r\n');

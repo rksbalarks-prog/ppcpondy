@@ -20,7 +20,7 @@ import { SgPage, Msg, Busy, StatusPill, Tiles, Pager, fmtWhen, fmtNum, fmtPhone,
 const KEYS = ['from', 'to', 'src', 'cid', 'tpl', 'st', 'reason', 'aud', 'replied', 'q'];
 const STATUSES = ['read', 'delivered', 'sent', 'queued', 'failed', 'cancelled'];   // bottom of a stack first
 const ST_LABEL = { read: 'Read', delivered: 'Delivered', sent: 'Sent', queued: 'Queued', failed: 'Failed', cancelled: 'Cancelled' };
-const AUD_LABEL = { member: 'Rent Pondy users', nonmember: 'Not on Rent Pondy', invalid: 'Not a phone number' };
+const AUD_LABEL = { member: 'Pondy Property users', nonmember: 'Not on Pondy Property', invalid: 'Not a phone number' };
 const DAYS = [[2, 'Mon'], [3, 'Tue'], [4, 'Wed'], [5, 'Thu'], [6, 'Fri'], [7, 'Sat'], [1, 'Sun']];   // Mongo $dayOfWeek: 1 = Sunday
 
 /** 'YYYY-MM-DD' in India, `daysAgo` days back. */
@@ -362,7 +362,7 @@ export default function SgReport() {
             { n: kpi.read, l: <>Read {rate(kpi.read)}<Delta cur={kpi.read} prev={prev && prev.read} /></>, kind: 'good', onClick: () => toggle('st', 'read'), on: f.st === 'read' },
             { n: bad, l: <>Failed or cancelled {rate(bad)}<Delta cur={bad} prev={prev && (prev.failed || 0) + (prev.cancelled || 0)} /></>, kind: 'bad' },
             { n: kpi.people, l: <>People reached<Delta cur={kpi.people} prev={prev && prev.people} /></> },
-            { n: kpi.members, l: 'Rent Pondy users', onClick: () => toggle('aud', 'member'), on: f.aud === 'member' },
+            { n: kpi.members, l: 'Pondy Property users', onClick: () => toggle('aud', 'member'), on: f.aud === 'member' },
             { n: kpi.replied, l: <>Wrote back<Delta cur={kpi.replied} prev={prev && prev.replied} /></>, onClick: () => toggle('replied', '1'), on: !!f.replied },
             { n: kpi.campaigns, l: 'Campaigns' },
           ]} />
@@ -401,7 +401,7 @@ export default function SgReport() {
                 <PlainBars color="#25D366"
                   rows={['member', 'nonmember', 'invalid'].map((k) => ({ k, label: AUD_LABEL[k], n: (data.audience || {})[k] || 0 })).filter((r) => r.n)}
                   isOn={(r) => f.aud === r.k} onPick={(r) => toggle('aud', r.k)} />
-                <div className="sg-mini mt-2">A Rent Pondy user is a number that has signed in, listed a property or posted a requirement.</div>
+                <div className="sg-mini mt-2">A Pondy Property user is a number that has signed in, listed a property or posted a requirement.</div>
               </Card>
             </Col>
           </Row>
@@ -501,7 +501,7 @@ export default function SgReport() {
               {detail && detail.rows.map((r) => (
                 <tr key={r.id}>
                   <td className="sg-nowrap">{fmtWhen(r.at)}</td>
-                  <td className="sg-nowrap">{/^\d+$/.test(r.phone) ? fmtPhone(r.phone) : r.phone}{r.known ? <span className="sg-mini" title="A Rent Pondy user"> ★</span> : null}</td>
+                  <td className="sg-nowrap">{/^\d+$/.test(r.phone) ? fmtPhone(r.phone) : r.phone}{r.known ? <span className="sg-mini" title="A Pondy Property user"> ★</span> : null}</td>
                   <td><StatusPill status={r.status} /></td>
                   <td style={{ maxWidth: 320, color: r.error ? '#a12626' : undefined }}>{r.error}</td>
                   <td className="sg-mono">{r.campaign}</td><td>{r.tpl}</td><td>{r.sourceLabel}</td><td>{r.replied ? '✓' : ''}</td>

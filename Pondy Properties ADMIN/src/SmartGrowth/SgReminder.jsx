@@ -1,7 +1,7 @@
 // AI & Automation > Autobot > Reminder Bot — ported from PM_Matri_Admin's
 // autobot/reminder. The bot follows up everybody who has something left to do
 // until they do it, one reminder at a time, in turn. PM's reminders were
-// matrimony ones; Rent Pondy's are post a property, add photos, complete the
+// matrimony ones; Pondy Property's are post a property, add photos, complete the
 // listing and renew an expired one.
 
 import React, { useCallback, useEffect, useState } from 'react';

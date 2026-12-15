@@ -2,7 +2,7 @@
 // left to do, UNTIL THEY DO IT. The calls an office would make, on WhatsApp.
 //
 // PM_Matri_Admin's four reminders were matrimony ones (partner preference,
-// photo, profile, payment). Rent Pondy's, in turn order:
+// photo, profile, payment). Pondy Property's, in turn order:
 //
 //   post_property     signed in, never listed a property
 //   add_photos        has a live listing (active / pending / incomplete) with no photos
@@ -25,8 +25,11 @@
 // ALWAYS A TEMPLATE, and only one Meta filed as UTILITY — a MARKETING one is
 // dearer and is never sent; that reminder simply waits until a UTILITY
 // template is named. (PM also sent a free bot message inside the 24-hour
-// window; Rent Pondy has no WhatsApp bot answering chats, so there is no free
-// path here.)
+// window; this engine has no free path — the shared bot answers chats on the Rent
+// Pondy server.)
+//
+// Listings the office IMPORTED (AdExpress, Excel bulk upload) are left out:
+// those owners never asked us for anything.
 //
 // THE CLAIM: a sg_reminder_logs row is written BEFORE anything is sent,
 // unique on (phone, follow-up day): never two reminders on one day.
@@ -75,20 +78,20 @@ let needsAt = 0;
 async function needsNow(fresh = false) {
   if (!fresh && needsCache && Date.now() - needsAt < 120000) return needsCache;
   const logins = await audience.loginMap();
-  const props = await AddModel.find({ isDeleted: { $ne: true }, phoneNumber: { $nin: [null, ''] } })
-    .select('phoneNumber status photos ownerName rentId area city createdAt').lean();
+  const props = await AddModel.find({ isDeleted: { $ne: true }, phoneNumber: { $nin: [null, ''] }, bulkUploadId: { $in: [null, ''] }, addedBy: { $not: /adexpress/i } })
+    .select('phoneNumber status photos ownerName ppcId area city createdAt').lean();
   const owners = new Map();
   for (const p of props) {
     const k = U.key10(p.phoneNumber);
     if (!U.isMobile10(k)) continue;
     const o = owners.get(k) || { statuses: new Set(), noPhotoLive: false, name: '', rentId: undefined, area: '', since: p.createdAt, rentFor: {} };
     o.statuses.add(p.status);
-    // The listing each reminder is about, so a message quotes ITS Rent ID.
-    if (['active', 'pending', 'incomplete'].includes(p.status) && !(Array.isArray(p.photos) && p.photos.length)) { o.noPhotoLive = true; o.rentFor.add_photos = p.rentId; }
-    if (p.status === 'incomplete') o.rentFor.complete_listing = p.rentId;
-    if (p.status === 'expired') o.rentFor.renew_listing = p.rentId;
+    // The listing each reminder is about, so a message quotes ITS PPC ID.
+    if (['active', 'pending', 'incomplete'].includes(p.status) && !(Array.isArray(p.photos) && p.photos.length)) { o.noPhotoLive = true; o.rentFor.add_photos = p.ppcId; }
+    if (p.status === 'incomplete') o.rentFor.complete_listing = p.ppcId;
+    if (p.status === 'expired') o.rentFor.renew_listing = p.ppcId;
     o.name = p.ownerName || o.name;
-    o.rentId = p.rentId !== undefined ? p.rentId : o.rentId;
+    o.rentId = p.ppcId !== undefined ? p.ppcId : o.rentId;
     o.area = p.area || p.city || o.area;
     owners.set(k, o);
   }

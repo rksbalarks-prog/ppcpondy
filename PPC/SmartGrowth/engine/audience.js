@@ -1,4 +1,5 @@
-// Who an Autobot run can reach — Rent Pondy's people, not matrimony members.
+// Who an Autobot run can reach — Pondy Property's people, not matrimony members.
+// (Ported from Rent Pondy; PP fields: ppcId, BuyerAssistance ba_id/baName/ba_status.)
 //
 // PM_Matri_Admin filtered pm_registration by gender and plan. Here the people
 // are spread over three collections, so a SEGMENT says which of them, and
@@ -10,12 +11,15 @@
 //   owners_pending   ... with a listing waiting (pending / incomplete)
 //   owners_expired   ... with an expired listing
 //   no_property      signed in, never listed anything
-//   tenants          anybody with a tenant requirement (BuyerAssistance)
-//   tenants_active   ... with an approved requirement
+//   tenants          anybody with a buyer requirement (BuyerAssistance)
+//   tenants_active   ... with an approved (baActive) requirement
 //
-// "Paid" is all three roads — PaymentPayU (listing, by rentId),
+// Owner segments leave out listings the office IMPORTED (AdExpress newspaper
+// runs, Excel bulk uploads): those numbers never asked us for anything.
+//
+// "Paid" is all three roads — PaymentPayU (listing, by ppcId),
 // PaymentPayUBuyer and PointsPayU (by phone) — because asking only the first
-// calls every tenant who bought a plan "free".
+// calls every buyer who bought a plan "free".
 //
 // Every entry is a ten-digit Indian mobile, never blocked: the count on
 // screen is the number of people a run will actually message.
@@ -36,8 +40,8 @@ const SEGMENTS = {
   owners_pending: 'Owners with a listing waiting (pending / incomplete)',
   owners_expired: 'Owners with an expired listing',
   no_property: 'Signed in, never listed a property',
-  tenants: 'Tenants — anyone with a requirement',
-  tenants_active: 'Tenants with an approved requirement',
+  tenants: 'Buyers — anyone with a requirement',
+  tenants_active: 'Buyers with an approved requirement',
 };
 
 /** The fields a template blank may be filled with. */
@@ -45,8 +49,8 @@ const FIELDS = {
   first_name: 'First name',
   full_name: 'Full name',
   mobile: 'Their mobile number',
-  rent_id: 'Rent ID (latest listing)',
-  ra_id: 'Tenant RA ID',
+  rent_id: 'PPC ID (latest listing)',
+  ra_id: 'Buyer BA ID',
   area: 'Area (latest listing / requirement)',
 };
 
@@ -58,12 +62,13 @@ const CACHE_MS = 120000;
 const cache = new Map();
 
 const ten = (p) => { const k = U.key10(p); return U.isMobile10(k) ? k : ''; };
+const NOT_IMPORTED = { bulkUploadId: { $in: [null, ''] }, addedBy: { $not: /adexpress/i } };
 
-/** phone -> { name, rentId, area, since } for everybody with a listing. */
+/** phone -> { name, rentId (= PPC ID), area, since } for everybody with a listing. */
 async function ownerMap(statuses) {
-  const where = { isDeleted: { $ne: true }, phoneNumber: { $nin: [null, ''] } };
+  const where = { isDeleted: { $ne: true }, phoneNumber: { $nin: [null, ''] }, ...NOT_IMPORTED };
   if (statuses) where.status = { $in: statuses };
-  const rows = await AddModel.find(where).select('phoneNumber ownerName rentId area city createdAt').sort({ createdAt: 1 }).lean();
+  const rows = await AddModel.find(where).select('phoneNumber ownerName ppcId area city createdAt').sort({ createdAt: 1 }).lean();
   const m = new Map();
   for (const r of rows) {
     const k = ten(r.phoneNumber);
@@ -71,7 +76,7 @@ async function ownerMap(statuses) {
     const o = m.get(k) || { since: r.createdAt };
     // Latest listing wins for name / rent id; first one is "since".
     o.name = r.ownerName || o.name || '';
-    o.rentId = r.rentId !== undefined ? r.rentId : o.rentId;
+    o.rentId = r.ppcId !== undefined ? r.ppcId : o.rentId;
     o.area = r.area || r.city || o.area || '';
     m.set(k, o);
   }
@@ -80,15 +85,15 @@ async function ownerMap(statuses) {
 
 async function tenantMap(onlyActive) {
   const where = { isDeleted: { $ne: true }, phoneNumber: { $nin: [null, ''] } };
-  if (onlyActive) where.ra_status = 'raActive';
-  const rows = await BuyerAssistance.find(where).select('phoneNumber raName tenantName Ra_Id area city createdAt').sort({ createdAt: 1 }).lean();
+  if (onlyActive) where.ba_status = 'baActive';
+  const rows = await BuyerAssistance.find(where).select('phoneNumber baName ba_id area city createdAt').sort({ createdAt: 1 }).lean();
   const m = new Map();
   for (const r of rows) {
     const k = ten(r.phoneNumber);
     if (!k) continue;
     const o = m.get(k) || { since: r.createdAt };
-    o.name = r.tenantName || r.raName || o.name || '';
-    o.raId = r.Ra_Id !== undefined ? r.Ra_Id : o.raId;
+    o.name = r.baName || o.name || '';
+    o.raId = r.ba_id !== undefined ? r.ba_id : o.raId;
     o.area = r.area || r.city || o.area || '';
     m.set(k, o);
   }
@@ -112,12 +117,12 @@ async function paidSet() {
   const [buyer, points, listing] = await Promise.all([
     PaymentPayUBuyer.distinct('phone', { payustatususer: 'paid', removed: { $ne: true } }),
     PointsPayU.distinct('phone', { payustatususer: 'paid' }),
-    PaymentPayU.distinct('rentId', { payustatususer: 'paid', removed: { $ne: true } }),
+    PaymentPayU.distinct('ppcId', { payustatususer: 'paid', removed: { $ne: true } }),
   ]);
   for (const p of buyer) { const k = ten(p); if (k) set.add(k); }
   for (const p of points) { const k = ten(p); if (k) set.add(k); }
   if (listing.length) {
-    for (const r of await AddModel.find({ rentId: { $in: listing } }).select('phoneNumber').lean()) {
+    for (const r of await AddModel.find({ ppcId: { $in: listing } }).select('phoneNumber').lean()) {
       const k = ten(r.phoneNumber);
       if (k) set.add(k);
     }
@@ -182,15 +187,15 @@ async function findOne(typed) {
   const k = ten(typed);
   if (!k) return null;
   const [owner, tenant, login] = await Promise.all([
-    AddModel.findOne({ phoneNumber: { $in: [k, '+91' + k, '91' + k] }, isDeleted: { $ne: true } }).sort({ createdAt: -1 }).select('ownerName rentId area city').lean(),
-    BuyerAssistance.findOne({ phoneNumber: k, isDeleted: { $ne: true } }).sort({ createdAt: -1 }).select('raName tenantName Ra_Id area city').lean(),
+    AddModel.findOne({ phoneNumber: { $in: [k, '+91' + k, '91' + k] }, isDeleted: { $ne: true } }).sort({ createdAt: -1 }).select('ownerName ppcId area city').lean(),
+    BuyerAssistance.findOne({ phoneNumber: k, isDeleted: { $ne: true } }).sort({ createdAt: -1 }).select('baName ba_id area city').lean(),
     UserLogin.findOne({ phone: k }).select('status otpStatus').lean(),
   ]);
   return {
     phone: k,
-    name: (owner && owner.ownerName) || (tenant && (tenant.tenantName || tenant.raName)) || '',
-    rentId: owner ? owner.rentId : undefined,
-    raId: tenant ? tenant.Ra_Id : undefined,
+    name: (owner && owner.ownerName) || (tenant && tenant.baName) || '',
+    rentId: owner ? owner.ppcId : undefined,
+    raId: tenant ? tenant.ba_id : undefined,
     area: (owner && (owner.area || owner.city)) || (tenant && (tenant.area || tenant.city)) || '',
     known: !!(owner || tenant || login),
     blocked: await blocks.isBlocked(k),

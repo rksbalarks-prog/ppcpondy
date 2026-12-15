@@ -173,7 +173,7 @@ export function VarInputs({ t, values, onChange }) {
 
 /**
  * For the bots: what each blank is filled with, per person — a field
- * (name, Rent ID...) or fixed text. value = { "1": "first_name", "2": "text:Pondicherry" }
+ * (name, PPC ID...) or fixed text. value = { "1": "first_name", "2": "text:Pondicherry" }
  */
 export function VarMapEditor({ count, fields, value, onChange, examples }) {
   if (!count) return <div className="sg-mini mb-2">This template has no blanks to fill.</div>;
