@@ -19,10 +19,6 @@ const WaBotSettingsSchema = new mongoose.Schema({
   welcomeText: { type: String, default: '' },
   // Typed messages (not buttons) are answered by the AI assistant (OpenAI) - shown in AI Handled.
   aiEnabled: { type: Boolean, default: false },
-  // WhatsApp-ONLY custom AI instructions (tone / behaviour / rules), separate from the
-  // website assistant's promptExtra. When set, WhatsApp uses THIS instead of the website's
-  // custom instructions; empty = fall back to the shared promptExtra (My Assistant > Settings).
-  aiPromptExtra: { type: String, default: '' },
   // The WhatsApp number / SmartGrowth account is SHARED with Pondicherry Matrimony:
   // this bot answers only property messages + what PM's bot hands over (shared.js).
   // On by default - the safe side: off would make this bot answer matrimony members.
@@ -35,12 +31,6 @@ const WaBotSettingsSchema = new mongoose.Schema({
   templatesEnabled: { type: Boolean, default: false },
   templateOn: { type: Object, default: {} },
   templateDailyLimit: { type: Number, default: 200 },
-  // Which SmartGrowth account is connected (admin › WhatsApp Bot › SmartGrowth account).
-  // Switching accounts resets what belonged to the old one (form ids, watermark) and
-  // switches the bot + templates off until they are set up on the new account.
-  accountLabel: { type: String, default: '' },
-  accountChangedAt: { type: Date, default: null },
-  accountHistory: { type: Array, default: [] }, // [{at, label, token: '…last4', by}] newest first, max 10
   checkedAt: { type: Date, default: null }, // watermark of the last poll
   lastRun: { type: Object, default: null }, // summary of the last poll, for the admin page
 }, { timestamps: true, collection: 'wa_bot_settings' });
