@@ -12,7 +12,7 @@ const { getOfficeOtpNumbers } = require('../utils/otpNumbers'); // DB-backed OTP
 const { sendOtpSms } = require('../utils/smsSender'); // ✅ Correct import
 const { generateOTP, isWithinAllowedTime } = require('../utils/helpers');
 const AdminLogin = require('../Admin/AdminModel')
-const { signAdminToken, requireAdmin } = require('../utils/adminAuth');
+const { signAdminToken, requireAdmin, verifyAdminTokenString } = require('../utils/adminAuth');
 
 
 
@@ -364,8 +364,23 @@ router.post('/admin-creates', requireAdmin, async (req, res) => {
 
 
 // Get all users
+// /admin-all answers the public staff-report page too (it needs only `name`),
+// so a caller without an admin token gets the list WITHOUT secrets (password
+// hash, plain password, OTP, Aadhaar, mobile). Logged-in admins and internal
+// calls get the full records as before. 15 Dec 2026
+const ADMIN_ALL_SECRET_FIELDS = ['password', 'plainPassword', 'otp', 'otpExpiry', 'otpExpires', 'aadhaarNumber', 'mobile'];
+const isTrustedAdminCaller = (req) => {
+  const m = String(req.headers.authorization || '').match(/Bearer\s+([^\s,]+)/i);
+  if (m && verifyAdminTokenString(m[1])) return true;
+  const ip = (req.socket && req.socket.remoteAddress) || '';
+  return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip) && !req.headers['x-real-ip'] && !req.headers['x-forwarded-for'];
+};
 router.get('/admin-all', async (req, res) => {
     try {
+        if (!isTrustedAdminCaller(req)) {
+            const users = await AdminLogin.find().select(ADMIN_ALL_SECRET_FIELDS.map((f) => '-' + f).join(' '));
+            return res.json(users);
+        }
         const users = await AdminLogin.find();
         res.json(users);
     } catch (err) {
