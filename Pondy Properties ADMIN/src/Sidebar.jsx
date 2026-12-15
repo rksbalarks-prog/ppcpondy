@@ -290,7 +290,7 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
           )}
 
           {/* ── AUTOBOT ── */}
-          {sectionVisible(["Autobot WhatsApp Bot", "Autobot Reminder Bot", "Autobot New User Bot", "Autobot WhatsApp Report"]) && (
+          {sectionVisible(["Autobot WhatsApp Bot", "Autobot WhatsApp AI Agent", "Autobot Reminder Bot", "Autobot New User Bot", "Autobot WhatsApp Report"]) && (
             <>
               <li className="p-3 mt-2 text-white" onClick={() => toggleSection("Autobot")}
                 style={{ borderRadius: "5px", background: "#8BC34A", cursor: "pointer" }}>
@@ -298,6 +298,7 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
               </li>
               <ul className={openSection === "Autobot" ? "show" : "collapse"}>
                 {can("Autobot WhatsApp Bot") && (<li className="p-0 mt-2"><NavLink to="/dashboard/sg-bot" onClick={toggleSidebar} className={({ isActive }) => isActive ? "active-link rounded" : ""}><FaRobot /> WhatsApp Bot</NavLink></li>)}
+                {can("Autobot WhatsApp AI Agent") && (<li className="p-0 mt-2"><NavLink to="/dashboard/sg-ai-agent" onClick={toggleSidebar} className={({ isActive }) => isActive ? "active-link rounded" : ""}><FaRobot /> WhatsApp AI Agent</NavLink></li>)}
                 {can("Autobot Reminder Bot") && (<li className="p-0 mt-2"><NavLink to="/dashboard/sg-reminder" onClick={toggleSidebar} className={({ isActive }) => isActive ? "active-link rounded" : ""}><FaRobot /> Reminder Bot</NavLink></li>)}
                 {can("Autobot New User Bot") && (<li className="p-0 mt-2"><NavLink to="/dashboard/sg-newuser" onClick={toggleSidebar} className={({ isActive }) => isActive ? "active-link rounded" : ""}><FaRobot /> New User Bot</NavLink></li>)}
                 {can("Autobot WhatsApp Report") && (<li className="p-0 mt-2"><NavLink to="/dashboard/sg-bot-report" onClick={toggleSidebar} className={({ isActive }) => isActive ? "active-link rounded" : ""}><FaRobot /> WhatsApp Bot Report</NavLink></li>)}

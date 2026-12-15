@@ -538,6 +538,7 @@ app.use('/PPC', WhatsAppActivityRouter);
 app.use('/PPC', WhatsAppBotRouter); // WhatsApp Buyer / Seller forms bot: /wa-bot/*
 app.use('/PPC', WhatsAppTemplatesRouter); // WhatsApp templates (Meta-approved): /wa-templates/*
 app.use('/PPC', smartGrowth); // SmartGrowth WhatsApp panel: /sg/* (Chats, Send, Templates, Action Messages, ...)
+app.use('/PPC', require('./WhatsAppAi')); // WhatsApp AI Agent page -> the shared agent on rentpondy-api /sg/ai/* (key WA_SALE_KEY, 15 Dec 2026)
 app.use('/PPC', require('./PlatformConfig/PlatformConfigRouter').router); // City Settings: /platform-config (Chennai on/off, 10 Dec 2026)
 app.use('/PPC', youtube); // YouTube panel: /yt/* (connect, channel, videos, comments)
 app.use('/PPC', require('./PondyHub').router); // Pondy Pass shared login: /hub/sso, /hub/config, /hub/direct-ticket, /hub/admin/*

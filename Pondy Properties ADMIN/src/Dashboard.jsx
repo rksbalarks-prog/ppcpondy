@@ -47,6 +47,7 @@ import SgLimits from './SmartGrowth/SgLimits';
 import SgMedia from './SmartGrowth/SgMedia';
 import SgBotRuns from './SmartGrowth/SgBotRuns';
 import SgReminder from './SmartGrowth/SgReminder';
+import SgAiAgent from './SmartGrowth/SgAiAgent';
 import SgNewUserBot from './SmartGrowth/SgNewUserBot';
 import SgBotReport from './SmartGrowth/SgBotReport';
 import Youtube from './Youtube/Youtube';
@@ -263,6 +264,7 @@ const routes = [
   { path: "/sg-media",           element: <SgMedia /> },
   { path: "/sg-bot",             element: <SgBotRuns /> },
   { path: "/sg-reminder",        element: <SgReminder /> },
+  { path: "/sg-ai-agent",        element: <SgAiAgent /> },
   { path: "/sg-newuser",         element: <SgNewUserBot /> },
   { path: "/sg-bot-report",      element: <SgBotReport /> },
   { path: "/youtube",            element: <Youtube /> },
