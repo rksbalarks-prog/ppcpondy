@@ -141,6 +141,7 @@ app.use((req, res, next) => {
 // Admin-only data routes need an admin token (ADMIN_GATE=off|log|enforce, default log;
 // ADMIN_GATE_ENFORCE=recommended blocks the safe subset). 15 Dec 2026
 app.use('/PPC', require('./utils/adminGate'));
+app.use('/PPC', require('./AdminHub')({ app: 'pp' })); // Admins switch: /admin-hub/go|sso|accounts + the switch-made account guard (15 Dec 2026)
 
 
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
@@ -635,6 +636,9 @@ app.listen(PORT, () => {
   autoExpire.start();
   // WhatsApp Buyer / Seller bot: polls SmartGrowth every minute while switched on in the admin.
   whatsAppBot.start();
+  // SmartGrowth Autobot / Action-message scheduler (15 Dec 2026). Asleep unless env SMARTGROWTH_RUNNER=1;
+  // even armed, nothing goes out unless the admin switches (Action Messages / Reminder / Autobot) are on.
+  require('./SmartGrowth').scheduler.start();
   // YouTube auto-publish tick (every 5 min). Dormant unless YT_AUTO_CRON=1; even
   // when scheduled, NOTHING posts unless the admin switches (autoOn+shortsOn) are
   // on AND a channel is connected. See Youtube/autoEngine.js.
