@@ -14,6 +14,45 @@ const AddModel = require('../AddModel');
 const MERCHANT_KEY = 'Qmgxku';
 const SALT = 'WUEzPab2A977ygBtkE6dSzsB65ebLsOc';
 
+// ── Payments without a ppcId (15 Dec 2026) ──────────────────────────────────
+// /payu/payment and /payu/payment-later upsert by { ppcId }. A plan bought from
+// Pricing Plans with no property sends ppcId '' (or nothing), which Mongoose
+// casts to null, so EVERY such payment landed on the same record and kept
+// overwriting each other's txnid (a buyer's success callback then could not
+// find its txnid). Those payments are now keyed by their PayU txnid instead,
+// on a record that has no ppcId. Calls that carry a real ppcId are unchanged.
+const hasRealPpcId = (ppcId) =>
+  ppcId !== undefined && ppcId !== null && String(ppcId).trim() !== '';
+
+const savePaymentWithoutPpcId = async (txnid, paymentData, label) => {
+  const legacy = () =>
+    PaymentPayU.findOneAndUpdate({ ppcId: paymentData.ppcId }, paymentData, { upsert: true, new: true });
+
+  if (txnid === undefined || txnid === null || String(txnid).trim() === '') {
+    console.warn(`[payu ${label}] no ppcId and no txnid - saved the old way (shared ppcId-less record)`);
+    return legacy();
+  }
+
+  const data = { ...paymentData };
+  delete data.ppcId; // leave the field absent, like the existing ppcId-less rows
+  try {
+    return await PaymentPayU.findOneAndUpdate(
+      { txnid: String(txnid), ppcId: { $exists: false } },
+      data,
+      { upsert: true, new: true }
+    );
+  } catch (err) {
+    // Only where a unique ppcId index is actually built (live has none: it has
+    // duplicate ppcIds) would a second ppcId-less row be refused. Fall back to
+    // the old behaviour rather than failing the payment.
+    if (err && err.code === 11000) {
+      console.warn(`[payu ${label}] duplicate-key on ppcId-less insert - saved the old way`);
+      return legacy();
+    }
+    throw err;
+  }
+};
+
 // ✅ Create or update payment (pay now)
 exports.createPayment = async (req, res) => {
   const { txnid, amount, productinfo, firstname, email, phone, payustatususer, planName, ppcId } = req.body;
@@ -30,11 +69,15 @@ exports.createPayment = async (req, res) => {
     email, phone, payustatususer, planName, payUdate: new Date().toISOString(), ppcId,
   };
 
-  await PaymentPayU.findOneAndUpdate(
-    { ppcId },
-    paymentData,
-    { upsert: true, new: true }
-  );
+  if (hasRealPpcId(ppcId)) {
+    await PaymentPayU.findOneAndUpdate(
+      { ppcId },
+      paymentData,
+      { upsert: true, new: true }
+    );
+  } else {
+    await savePaymentWithoutPpcId(txnid, paymentData, 'payment');
+  }
 
   return res.json({
     key: MERCHANT_KEY,
@@ -61,14 +104,20 @@ exports.savePayLater = async (req, res) => {
     return res.status(400).json({ error: 'Invalid pay status for pay later.' });
   }
 
-  await PaymentPayU.findOneAndUpdate(
-    { ppcId },
-    {
-      txnid, status: 'pending', amount, productinfo, firstname,
-      email, phone, payustatususer, planName, payUdate: new Date().toISOString(), ppcId,
-    },
-    { upsert: true, new: true }
-  );
+  const payLaterData = {
+    txnid, status: 'pending', amount, productinfo, firstname,
+    email, phone, payustatususer, planName, payUdate: new Date().toISOString(), ppcId,
+  };
+
+  if (hasRealPpcId(ppcId)) {
+    await PaymentPayU.findOneAndUpdate(
+      { ppcId },
+      payLaterData,
+      { upsert: true, new: true }
+    );
+  } else {
+    await savePaymentWithoutPpcId(txnid, payLaterData, 'payment-later');
+  }
 
   return res.json({ message: 'Pay later request saved successfully.' });
 };
@@ -288,17 +337,26 @@ exports.handlePaymentFailure = async (req, res) => {
 
   const payUdate = date || new Date().toISOString();
 
-  await PaymentPayU.findOneAndUpdate(
-    { ppcId },
-    {
-      status: 'failure',
-      mihpayid,
-      payUdate,
-      payustatususer: 'pay failed',
-      planName,
-    },
-    { new: true }
-  );
+  try {
+    // PayU posts back txnid but not ppcId, so { ppcId } alone matched the first
+    // ppcId-less record (someone else's payment). Find the record by txnid
+    // first, as handlePaymentSuccess does; fall back to the old { ppcId } match.
+    const byTxn = txnid ? await PaymentPayU.findOne({ txnid }) : null;
+    await PaymentPayU.findOneAndUpdate(
+      byTxn ? { _id: byTxn._id } : { ppcId },
+      {
+        status: 'failure',
+        mihpayid,
+        payUdate,
+        payustatususer: 'pay failed',
+        planName,
+      },
+      { new: true }
+    );
+  } catch (err) {
+    // Previously an unhandled rejection; still send the user to the failure page.
+    console.error('Payment Failure Processing Error:', err);
+  }
 
   const encodedDate = encodeURIComponent(payUdate);
   res.redirect(`https://pondyproperty.com/payment-failure?txnid=${txnid}&firstname=${firstname}&status=${status}&amount=${amount}&email=${email}&phone=${phone}&mihpayid=${mihpayid}&payUdate=${encodedDate}&planName=${planName}`);

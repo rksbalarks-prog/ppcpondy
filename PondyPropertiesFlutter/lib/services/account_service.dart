@@ -89,8 +89,14 @@ class AccountService {
   static Future<void> markRead(String notificationId) =>
       _api.put('/mark-single-notification-read/$notificationId');
 
-  static Future<void> deleteByTime(String createdAt) =>
-      _api.delete('/delete-notification-by-time', data: {'createdAt': createdAt});
+  /// [phoneNumber] scopes the delete to the signed-in user's own
+  /// notifications (server ignores it on older builds).
+  static Future<void> deleteByTime(String createdAt, {String? phoneNumber}) =>
+      _api.delete('/delete-notification-by-time', data: {
+        'createdAt': createdAt,
+        if (phoneNumber != null && phoneNumber.isNotEmpty)
+          'phoneNumber': phoneNumber,
+      });
 
   // ───────────────────────── Points ─────────────────────────
 

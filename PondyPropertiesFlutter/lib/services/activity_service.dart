@@ -69,10 +69,10 @@ class ActivityService {
 
   static final _api = ApiClient.instance;
 
-  // Remove/undo is only wired where the server's PUT /<x>/delete route edits
-  // the request record itself. The interest / help / sold-out / report delete
-  // routes also rewrite the WHOLE PROPERTY's status ("delete" or "active")
-  // when the last request goes, so they are deliberately not offered here.
+  // Remove/undo calls the server's PUT /<x>/delete|undo/:ppcId/:userPhone
+  // routes, which edit only that request entry. (The interest / help /
+  // sold-out / report routes used to also rewrite the whole property's status;
+  // the server stopped doing that on 15 Dec 2026, so they are offered again.)
 
   /// Owner menu — people who acted on the signed-in user's properties.
   static const List<ActivityFeed> ownerFeeds = [
@@ -82,6 +82,8 @@ class ActivityService {
       path: '/get-interest-buyers',
       queryKey: 'postedPhoneNumber',
       phonesKey: 'interestedUsers',
+      deletePath: '/interest/delete/{ppcId}/{who}',
+      undoPath: '/interest/undo/{ppcId}/{who}',
       emptyText: 'No buyer has sent you interest yet.',
     ),
     ActivityFeed(
@@ -138,6 +140,8 @@ class ActivityService {
       path: '/get-soldout-buyer',
       queryKey: 'postedPhoneNumber',
       phonesKey: 'soldOutRequestersPhoneNumbers',
+      deletePath: '/soldout/delete/{ppcId}/{who}',
+      undoPath: '/soldout/undo/{ppcId}/{who}',
       emptyText: 'No sold-out reports.',
     ),
     ActivityFeed(
@@ -146,6 +150,8 @@ class ActivityService {
       path: '/get-reportproperty-buyer',
       queryKey: 'postedPhoneNumber',
       phonesKey: 'reportPropertyRequestersPhoneNumbers',
+      deletePath: '/reportproperty/delete/{ppcId}/{who}',
+      undoPath: '/reportproperty/undo/{ppcId}/{who}',
       emptyText: 'No reports on your properties.',
     ),
     ActivityFeed(
@@ -154,6 +160,8 @@ class ActivityService {
       path: '/get-help-as-buyer',
       queryKey: 'postedPhoneNumber',
       phonesKey: 'helpRequestersPhoneNumbers',
+      deletePath: '/help/delete/{ppcId}/{who}',
+      undoPath: '/help/undo/{ppcId}/{who}',
       emptyText: 'No help requests received.',
     ),
     // NB the address routes are named the other way round from the rest:
@@ -176,6 +184,8 @@ class ActivityService {
       key: 'mySentInterest',
       title: 'My Sent Interest',
       path: '/get-interest-owner',
+      deletePath: '/interest/delete/{ppcId}/{phone}',
+      undoPath: '/interest/undo/{ppcId}/{phone}',
       emptyText: "You haven't sent interest to any property yet.",
     ),
     ActivityFeed(
@@ -232,18 +242,24 @@ class ActivityService {
       key: 'mySoldOutReports',
       title: 'My Sold-Out Reports',
       path: '/get-soldOut-owner',
+      deletePath: '/soldout/delete/{ppcId}/{phone}',
+      undoPath: '/soldout/undo/{ppcId}/{phone}',
       emptyText: "You haven't reported any property as sold out.",
     ),
     ActivityFeed(
       key: 'myReports',
       title: 'My Reported Properties',
       path: '/get-reportProperty-owner',
+      deletePath: '/reportproperty/delete/{ppcId}/{phone}',
+      undoPath: '/reportproperty/undo/{ppcId}/{phone}',
       emptyText: "You haven't reported any property.",
     ),
     ActivityFeed(
       key: 'myHelpRequests',
       title: 'My Help Requests',
       path: '/get-help-as-owner',
+      deletePath: '/help/delete/{ppcId}/{phone}',
+      undoPath: '/help/undo/{ppcId}/{phone}',
       emptyText: "You haven't requested help yet.",
     ),
     // The /user-call/* routes do not exist on the PPC server (the web's
@@ -326,6 +342,22 @@ class ActivityService {
     return out;
   }
 
+  /// Address requests are keyed by ppcId only, so without this the server
+  /// acts on whichever requester's record comes first. Name the exact
+  /// request (its id, else the requester's phone); other routes get null.
+  static Map<String, dynamic>? _addressTarget(String path, ActivityEntry entry) {
+    if (!path.startsWith('/address-requests/')) return null;
+    final id = (entry.raw['requestId'] ?? '').toString();
+    if (RegExp(r'^[a-f0-9]{24}$', caseSensitive: false).hasMatch(id)) {
+      return {'requestId': id};
+    }
+    final phone = (entry.raw['requesterPhoneNumber'] ?? '').toString();
+    if (RegExp(r'\d{10}').hasMatch(phone)) {
+      return {'requesterPhoneNumber': phone};
+    }
+    return null;
+  }
+
   static Future<void> softDelete(
     ActivityFeed feed,
     String phoneNumber,
@@ -334,7 +366,8 @@ class ActivityService {
     final path = feed.deletePath;
     if (path == null) return;
     await _api.put(feed.resolve(path, phoneNumber,
-        ppcId: entry.ppcId, who: entry.phone));
+            ppcId: entry.ppcId, who: entry.phone),
+        data: _addressTarget(path, entry));
   }
 
   static Future<void> undoDelete(
@@ -345,7 +378,8 @@ class ActivityService {
     final path = feed.undoPath;
     if (path == null) return;
     await _api.put(feed.resolve(path, phoneNumber,
-        ppcId: entry.ppcId, who: entry.phone));
+            ppcId: entry.ppcId, who: entry.phone),
+        data: _addressTarget(path, entry));
   }
 
   /// Accept / reject an offer (Offers From Buyers): PUT with

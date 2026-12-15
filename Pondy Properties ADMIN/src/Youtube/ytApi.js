@@ -5,11 +5,20 @@
 // "in" a city. Every call says who is signed in so yt_logs can name them.
 
 import axios from 'axios';
+import { getAdminToken } from '../utils/authToken';
+
+// Same admin session token the global axios interceptor sends (utils/authToken.js).
+function tokenHeader(cfg) {
+  const t = getAdminToken();
+  if (t && !cfg.headers.Authorization) cfg.headers.Authorization = `Bearer ${t}`;
+  return cfg;
+}
 
 const API_ROOT = process.env.REACT_APP_SG_API_URL || process.env.REACT_APP_API_URL || '';
 export const YT_BASE = `${API_ROOT.replace(/\/+$/, '')}/yt`;
 
 const http = axios.create({ baseURL: YT_BASE, timeout: 120000 });
+http.interceptors.request.use(tokenHeader);
 
 http.interceptors.request.use((cfg) => {
   try {
@@ -44,6 +53,7 @@ export const ytPost = (path, body) => http.post(path, body).then(unwrap, rethrow
 // ── Auto Shorts engine (/auto/*). Longer timeout: a preview build runs ffmpeg. ──
 export const AUTO_BASE = `${API_ROOT.replace(/\/+$/, '')}/auto`;
 const autoHttp = axios.create({ baseURL: AUTO_BASE, timeout: 300000 });
+autoHttp.interceptors.request.use(tokenHeader);
 autoHttp.interceptors.request.use((cfg) => {
   try {
     const n = localStorage.getItem('adminName') || '';
@@ -64,6 +74,7 @@ export const autoUpload = (form, onProgress) =>
 
 // Every panel instance names the signed-in admin so yt_logs can attribute it.
 function nameHeader(cfg) {
+  tokenHeader(cfg);
   try {
     const n = localStorage.getItem('adminName') || '';
     if (n) cfg.headers['x-admin-name'] = n;

@@ -6,6 +6,7 @@
 // backend's logs can name who pressed the button (the admin API has no session).
 
 import axios from 'axios';
+import { getAdminToken } from '../utils/authToken';
 
 // REACT_APP_SG_API_URL lets a dev build point just these screens at a local
 // backend (e.g. http://localhost:5005/PPC) while every other admin page keeps
@@ -20,6 +21,9 @@ http.interceptors.request.use((cfg) => {
     const n = localStorage.getItem('adminName') || '';
     if (n) cfg.headers['x-admin-name'] = n;
   } catch (_) { /* storage blocked — the log just says nobody */ }
+  // Same admin session token the global axios interceptor sends (utils/authToken.js).
+  const t = getAdminToken();
+  if (t && !cfg.headers.Authorization) cfg.headers.Authorization = `Bearer ${t}`;
   return cfg;
 });
 

@@ -9,6 +9,42 @@ const UserModel = require('../user/UserModel');
 const UserViewsModel = require("../ViewsModel");
 const ContactLog = require('../ContactLog'); // import this
 
+const mongoose = require('mongoose');
+
+// "Removed from MY list" markers for /delete-detail-property (15 Dec 2026).
+// That route used to set the PROPERTY's status to "delete" (and
+// /undo-delete-detail set it to "incomplete"), so one buyer removing a card
+// from their own Interest / Shortlist / Contacted / Help / Sold-out / Report /
+// Viewed list took the listing down for everyone. The removal is now
+// remembered per person here (phone = last 10 digits), and the list routes
+// whose website pages build a "Removed" tab from status === 'delete'
+// (get-interest-owner, get-favorite-owner, remove-favorite-owner,
+// get-contact-owner, get-help-as-owner, get-soldout-owner,
+// get-reportproperty-owner) report status "delete" to that person only.
+const ppcPhone10 = (phone) => String(phone == null ? '' : phone).replace(/\D/g, '').slice(-10);
+const PpcDetailRemoved = mongoose.models.PpcDetailRemoved || mongoose.model(
+  'PpcDetailRemoved',
+  new mongoose.Schema({
+    phone: { type: String, index: true },
+    ppcId: { type: Number },
+    removedAt: { type: Date, default: Date.now },
+  }),
+  'ppc_detail_removed'
+);
+// Set of ppcIds (Number) this person removed from their own lists.
+const ppcRemovedPpcIds = async (phone) => {
+  const set = new Set();
+  const p10 = ppcPhone10(phone);
+  if (!p10) return set;
+  try {
+    const rows = await PpcDetailRemoved.find({ phone: p10 }, { ppcId: 1 }).lean();
+    rows.forEach((r) => { if (r.ppcId != null) set.add(Number(r.ppcId)); });
+  } catch (e) {
+    console.error('[detail-removed] read failed:', e.message);
+  }
+  return set;
+};
+
 
 const normalizePhoneNumber = (number) => {
     if (!number) return "";
@@ -314,7 +350,27 @@ router.delete('/delete-notification-by-time', async (req, res) => {
         return res.status(400).json({ message: "createdAt timestamp is required." });
       }
   
-      const deletedNotification = await NotificationUser.findOneAndDelete({ createdAt: new Date(createdAt) });
+      // Scope to the caller's own notifications when a phone is sent (body or
+      // query: phoneNumber / recipientPhoneNumber). Callers that send no phone
+      // (website Notification.jsx and the app today) keep the old behaviour:
+      // first notification with that timestamp, whoever it belongs to.
+      const filter = { createdAt: new Date(createdAt) };
+      const body = req.body || {};
+      const query = req.query || {};
+      const rawPhone = [body.phoneNumber, body.recipientPhoneNumber, query.phoneNumber, query.recipientPhoneNumber]
+        .find((v) => v !== undefined && v !== null && String(v).trim() !== '');
+      if (rawPhone !== undefined) {
+        const raw = String(rawPhone).trim();
+        const digits = raw.replace(/\D/g, '');
+        const variants = new Set([raw]);
+        if (digits) {
+          const last10 = digits.slice(-10);
+          [digits, last10, '+91' + last10, '91' + last10].forEach((v) => variants.add(v));
+        }
+        filter.recipientPhoneNumber = { $in: Array.from(variants) };
+      }
+
+      const deletedNotification = await NotificationUser.findOneAndDelete(filter);
   
       if (!deletedNotification) {
         return res.status(404).json({ message: "Notification not found with the given timestamp." });
@@ -385,6 +441,7 @@ router.get('/get-interest-owner', async (req, res) => {
         }
 
         // Map through the properties to get the relevant data
+        const removedByMe = await ppcRemovedPpcIds(phoneNumber); // cards this person removed from their own list
         const interestRequestsData = propertiesWithInterestRequests.map(property => ({
             ppcId: property.ppcId,
             postedUserPhoneNumber: property.phoneNumber,  // Property owner's phone number
@@ -403,7 +460,7 @@ router.get('/get-interest-owner', async (req, res) => {
                 createdAt:property.createdAt,
                 updatedAt:property.updatedAt,
                 price:property.price,
-            status: property.status  ,
+            status: removedByMe.has(Number(property.ppcId)) ? 'delete' : property.status, // see PpcDetailRemoved
             photos: property.photos || []               
         }));
 
@@ -910,9 +967,10 @@ const normalizePhoneFormats = (phone) => {
               return res.status(404).json({ message: 'No properties found with help requests for this phone number.' });
           }
   
+          const removedByMe = await ppcRemovedPpcIds(phoneNumber); // cards this person removed from their own list
           const helpRequestsData = propertiesWithHelpRequests.map(property => ({
               ppcId: property.ppcId,
-              status: property.status,
+              status: removedByMe.has(Number(property.ppcId)) ? 'delete' : property.status, // see PpcDetailRemoved
               photos: property.photos || [],
               postedUserPhoneNumber: property.phoneNumber,
               ownerName: property.ownerName,
@@ -2171,6 +2229,7 @@ router.get('/get-contact-owner', async (req, res) => {
             return res.status(404).json({ success: false, message: 'No properties found with contact requests for this phone number.' });
         }
 
+        const removedByMe = await ppcRemovedPpcIds(phoneNumber); // cards this person removed from their own list
         const contactRequestsData = propertiesWithContactRequests.map(property => ({
             ppcId: property.ppcId,
             postedUserPhoneNumber: property.phoneNumber,
@@ -2190,7 +2249,7 @@ router.get('/get-contact-owner', async (req, res) => {
             price: property.price,
             bestTimeToCall: property.bestTimeToCall,
             email: property.email,
-            status: property.status,
+            status: removedByMe.has(Number(property.ppcId)) ? 'delete' : property.status, // see PpcDetailRemoved
             photos: property.photos || [],
         }));
 
@@ -2627,10 +2686,8 @@ router.put("/reportproperty/delete/:ppcId/:phoneNumber", async (req, res) => {
         // Remove the specific report request
         property.reportProperty.splice(reportIndex, 1);
 
-        // If no reports remain, change status
-        if (property.reportProperty.length === 0) {
-            property.status = "active"; // Reset status if no reports exist
-        }
+        // NOTE: only the report entry is removed; the property's status is left
+        // as it is (this used to force status = "active" on the last report).
 
         await property.save();
 
@@ -2656,8 +2713,8 @@ router.put("/reportproperty/undo/:ppcId/:phoneNumber", async (req, res) => {
             property.reportProperty.push({ phoneNumber, date: new Date() });
         }
 
-        // Optionally update status
-        property.status = property.previousStatus || "active";
+        // NOTE: the property's status is not touched (it used to be reset to
+        // previousStatus || "active", which could re-open a sold/removed listing).
 
         await property.save();
 
@@ -2712,6 +2769,7 @@ router.get('/get-reportproperty-owner', async (req, res) => {
             return res.status(404).json({ message: 'No properties found with report property requests for this phone number.' });
         }
 
+        const removedByMe = await ppcRemovedPpcIds(phoneNumber); // cards this person removed from their own list
         const reportPropertyRequestsData = propertiesWithReportPropertyRequests.map(property => ({
             ppcId: property.ppcId,
             postedUserPhoneNumber: property.phoneNumber,
@@ -2726,7 +2784,7 @@ router.get('/get-reportproperty-owner', async (req, res) => {
             createdAt: property.createdAt,
             updatedAt: property.updatedAt,
             price: property.price,
-            status: property.status,
+            status: removedByMe.has(Number(property.ppcId)) ? 'delete' : property.status, // see PpcDetailRemoved
             photos: property.photos || [],
         }));
 
@@ -2980,10 +3038,8 @@ router.put("/soldout/delete/:ppcId/:phoneNumber", async (req, res) => {
         // Remove the specific sold-out request
         property.soldOutReport.splice(soldOutIndex, 1);
 
-        // If no sold-out requests remain, change status
-        if (property.soldOutReport.length === 0) {
-            property.status = "delete";
-        }
+        // NOTE: only the sold-out entry is removed; the property's status is left
+        // as it is (this used to set status = "delete" on the last entry).
 
         await property.save();
 
@@ -3009,8 +3065,8 @@ router.put("/soldout/undo/:ppcId/:phoneNumber", async (req, res) => {
             property.soldOutReport.push({ phoneNumber, date: new Date() });
         }
 
-        // Restore previous status
-        property.status = property.previousStatus || "active";
+        // NOTE: the property's status is not touched (it used to be reset to
+        // previousStatus || "active").
 
         await property.save();
 
@@ -3045,6 +3101,7 @@ router.get('/get-soldout-owner', async (req, res) => {
             });
         }
 
+        const removedByMe = await ppcRemovedPpcIds(phoneNumber); // cards this person removed from their own list
         const soldOutRequestsData = propertiesWithSoldOutRequests.map(property => ({
             ppcId: property.ppcId,
             postedUserPhoneNumber: property.phoneNumber,
@@ -3059,7 +3116,7 @@ router.get('/get-soldout-owner', async (req, res) => {
             createdAt: property.createdAt,
             updatedAt: property.updatedAt,
             price: property.price,
-            status: property.status,
+            status: removedByMe.has(Number(property.ppcId)) ? 'delete' : property.status, // see PpcDetailRemoved
             photos: property.photos || []
         }));
 
@@ -3529,6 +3586,7 @@ router.get('/remove-favorite-owner', async (req, res) => {
       }
   
       // Build clean response with only relevant favoriteRemoved entries
+      const removedByMe = await ppcRemovedPpcIds(phoneNumber); // cards this person removed from their own list
       const favoriteRemovedData = properties.map((property) => {
         const matchedRemovals = property.favoriteRemoved.filter(entry =>
           regex.test(entry.phoneNumber)
@@ -3551,7 +3609,7 @@ router.get('/remove-favorite-owner', async (req, res) => {
           createdAt: property.createdAt,
           updatedAt: property.updatedAt,
           price: property.price,
-          status: property.status,
+          status: removedByMe.has(Number(property.ppcId)) ? 'delete' : property.status, // see PpcDetailRemoved
           photos: property.photos || [],
         };
       });
@@ -3643,6 +3701,7 @@ router.get('/get-favorite-owner', async (req, res) => {
       }
   
       // Filter favoriteRequests to include only matching phone numbers
+      const removedByMe = await ppcRemovedPpcIds(phoneNumber); // cards this person removed from their own list
       const favoriteRequestsData = properties.map((property) => {
         const matchingFavorites = property.favoriteRequests.filter(fav =>
           regex.test(fav.phoneNumber)
@@ -3665,7 +3724,7 @@ router.get('/get-favorite-owner', async (req, res) => {
           createdAt: property.createdAt,
           updatedAt: property.updatedAt,
           price: property.price,
-          status: property.status,
+          status: removedByMe.has(Number(property.ppcId)) ? 'delete' : property.status, // see PpcDetailRemoved
           photos: property.photos || [],
         };
       });
@@ -3966,8 +4025,13 @@ router.delete('/delete-favorite/:ppcId', async (req, res) => {
 // Delete property endpoint
 router.post('/delete-detail-property', async (req, res) => {
     const { ppcId, phoneNumber } = req.body;
-  
+
     try {
+      // No ppcId -> nothing to act on (findOne({ ppcId: undefined }) would
+      // otherwise match the first property that has no ppcId).
+      if (ppcId === undefined || ppcId === null || String(ppcId).trim() === '') {
+        return res.status(404).json({ message: 'Property not found.' });
+      }
       // Find the property by its ppcId and phoneNumber
       const property = await AddModel.findOne({ ppcId });
   
@@ -3982,10 +4046,27 @@ router.post('/delete-detail-property', async (req, res) => {
         property.interestRequests.splice(userInterestIndex, 1);  // Remove the user's interest
       }
   
-      // Change the property status to 'delete'
-      property.status = 'delete';
-      await property.save();
-  
+      // NOTE (15 Dec 2026): the property's own status is no longer touched (this
+      // used to set status = 'delete', taking the listing down for everyone).
+      // Only the caller's own interest entry (above) is removed, and the
+      // removal is remembered for this person (PpcDetailRemoved).
+      if (userInterestIndex !== -1) {
+        await property.save();
+      }
+
+      const p10 = ppcPhone10(phoneNumber);
+      if (p10 && Number.isFinite(Number(property.ppcId))) {
+        try {
+          await PpcDetailRemoved.updateOne(
+            { phone: p10, ppcId: Number(property.ppcId) },
+            { $set: { removedAt: new Date() } },
+            { upsert: true }
+          );
+        } catch (e) {
+          console.error('[delete-detail-property] marker write failed:', e.message);
+        }
+      }
+
       // Send the updated property as a response
       res.status(200).json({ message: 'Property removed successfully.', property });
     } catch (error) {
@@ -3999,8 +4080,13 @@ router.post('/delete-detail-property', async (req, res) => {
 // Undo delete property endpoint
 router.post('/undo-delete-detail', async (req, res) => {
     const { ppcId, phoneNumber } = req.body;
-  
+
     try {
+      // No ppcId -> nothing to act on (findOne({ ppcId: undefined }) would
+      // otherwise match the first property that has no ppcId).
+      if (ppcId === undefined || ppcId === null || String(ppcId).trim() === '') {
+        return res.status(404).json({ message: 'Property not found.' });
+      }
       // Find the property by its ppcId
       const property = await AddModel.findOne({ ppcId });
   
@@ -4008,15 +4094,25 @@ router.post('/undo-delete-detail', async (req, res) => {
         return res.status(404).json({ message: 'Property not found.' });
       }
   
-      // Revert the property status to 'incomplete' or whatever was the previous status
-      property.status = 'incomplete'; // Or 'complete', based on the previous status
-      // Optionally, add the user's interest request back (if you need to track that)
-      if (!property.interestRequests.some(request => request.phoneNumber === phoneNumber)) {
+      // NOTE (15 Dec 2026): the property's own status is no longer touched (this
+      // used to force status = 'incomplete', which hid a live listing).
+      // Re-add the caller's interest entry as before (only when we know who is
+      // asking; without a phone this used to push an empty interest entry).
+      const hasPhone = phoneNumber !== undefined && phoneNumber !== null && String(phoneNumber).trim() !== '';
+      if (hasPhone && !property.interestRequests.some(request => request.phoneNumber === phoneNumber)) {
         property.interestRequests.push({ phoneNumber, date: new Date() });
+        await property.save();
       }
-  
-      await property.save();
-  
+
+      const p10 = ppcPhone10(phoneNumber);
+      if (p10) {
+        try {
+          await PpcDetailRemoved.deleteMany({ phone: p10, ppcId: Number(property.ppcId) });
+        } catch (e) {
+          console.error('[undo-delete-detail] marker clear failed:', e.message);
+        }
+      }
+
       // Send the updated property as a response
       res.status(200).json({ message: 'Property status reverted successfully!', property });
     } catch (error) {
@@ -4045,14 +4141,11 @@ router.put("/interest/delete/:ppcId/:phoneNumber", async (req, res) => {
         return res.status(404).json({ message: "Interest request not found." });
       }
   
-      // Store previous status before deleting
       property.interestRequests.splice(interestIndex, 1); // Remove the specific request
 
-      if (property.interestRequests.length === 0) {
-        property.status = "delete";
+      // NOTE: only the interest entry is removed; the property's status is left
+      // as it is (this used to set status = "delete" on the last interest).
 
-      }
-  
       await property.save();
   
       res.status(200).json({ message: "Interest request removed successfully.", property });
@@ -4081,9 +4174,9 @@ router.put("/interest/delete/:ppcId/:phoneNumber", async (req, res) => {
       if (!property.interestRequests.some((req) => req.phoneNumber === phoneNumber)) {
         property.interestRequests.push({ phoneNumber, date: new Date() });
       }
-      // Restore previous status
-      property.status = property.previousStatus;
-  
+      // NOTE: the property's status is not touched (it used to be set to
+      // previousStatus, which interest delete never saved -> status was wiped).
+
       await property.save();
   
       res.status(200).json({ message: "Interest request restored successfully!", property });
@@ -4113,18 +4206,12 @@ router.put("/help/delete/:ppcId/:phoneNumber", async (req, res) => {
             return res.status(404).json({ message: "Help request not found." });
         }
 
-        // Store previous status before deleting
-        if (!property.previousStatus) {
-            property.previousStatus = property.status;
-        }
-
         // Remove the help request
         property.helpRequests.splice(helpIndex, 1);
 
-        // If no help requests left, update status
-        if (property.helpRequests.length === 0) {
-            property.status = "delete";
-        }
+        // NOTE: only the help entry is removed; the property's status and
+        // previousStatus are left as they are (this used to save previousStatus
+        // and set status = "delete" on the last help request).
 
         await property.save();
 
@@ -4150,11 +4237,8 @@ router.put("/help/undo/:ppcId/:phoneNumber", async (req, res) => {
             property.helpRequests.push({ phoneNumber, date: new Date() });
         }
 
-        // Restore previous status if available
-        if (property.previousStatus) {
-            property.status = property.previousStatus;
-            property.previousStatus = null;
-        }
+        // NOTE: the property's status is not touched (it used to be restored from
+        // previousStatus, which could re-open a listing the owner had removed).
 
         await property.save();
 

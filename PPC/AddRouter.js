@@ -16,6 +16,7 @@ const Offer = require('./Offer/OfferModel');
 const PlanLimit = require("./Limit/LimitModel");
 const BuyerAssistView = require ('./BuyerAssistViewModel')
 const AddressRequest = require ('./AddressRequest/AddressRequestModel')
+const { verifyAdminTokenString } = require('./utils/adminAuth'); // owner check in /delete-property
 
 // const multer = require('multer');
 // const path = require('path');
@@ -12184,18 +12185,50 @@ router.post('/undo-delete', async (req, res) => {
   
 
 
+// Owner check for POST /delete-property (15 Dec 2026). Phone numbers are
+// stored in several shapes (+91…, 91…, bare, spaces), so compare digits, and
+// the last 10 digits when both sides have at least 10 (the same "ends with"
+// rule /fetch-status-with-payment uses to list My Properties).
+const deletePropertySamePhone = (a, b) => {
+  const da = String(a == null ? '' : a).replace(/\D/g, '');
+  const db = String(b == null ? '' : b).replace(/\D/g, '');
+  if (!da || !db) return false;
+  if (da.length >= 10 && db.length >= 10) return da.slice(-10) === db.slice(-10);
+  return da === db;
+};
+
 // Delete property endpoint
 router.post('/delete-property', async (req, res) => {
     const { ppcId, phoneNumber } = req.body;
-  
+
     try {
       // Find the property by its ppcId and phoneNumber
       const property = await AddModel.findOne({ ppcId });
-  
+
       if (!property) {
         return res.status(404).json({ message: 'Property not found.' });
       }
-  
+
+      // Owner check. A valid admin token (Authorization: Bearer) may remove any
+      // property. Otherwise, when the caller sends its phone (website My
+      // Properties and the app always do), it must be the property's owner
+      // number. A call with neither keeps the old behaviour but is logged.
+      const authHeader = String(req.headers.authorization || '');
+      const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const adminCaller = bearer ? verifyAdminTokenString(bearer) : null;
+      const callerPhone = phoneNumber === undefined || phoneNumber === null ? '' : String(phoneNumber).trim();
+      if (!adminCaller) {
+        if (callerPhone) {
+          if (!deletePropertySamePhone(callerPhone, property.phoneNumber)) {
+            console.warn('[delete-property] refused: caller phone is not the owner of ppcId', ppcId);
+            return res.status(403).json({ message: 'You can only remove your own property.' });
+          }
+        } else {
+          console.warn('[delete-property] no phoneNumber and no admin token; ppcId', ppcId,
+            '- removed without an owner check (legacy behaviour)');
+        }
+      }
+
       // Check if the user's phone number is in the interestRequests array
       const userInterestIndex = property.interestRequests.findIndex(request => request.phoneNumber === phoneNumber);
       if (userInterestIndex !== -1) {
@@ -16787,9 +16820,54 @@ router.get("/address-requests/count/owner/:phoneNumber", async (req, res) => {
 
 
 
+// ── Address-request targeting (15 Dec 2026) ─────────────────────────────────
+// The ppcId-only routes below used findOne({ ppcId }), i.e. they acted on
+// whichever requester's record came first. A caller can now name the exact
+// record: body or query `requestId` / `_id` / `id` (the request's Mongo id),
+// or `requesterPhoneNumber` / `phoneNumber`. A 24-hex :ppcId (the request _id,
+// which older in-app copies put in that slot) is also taken as the record id.
+// When nothing is supplied the old findOne({ ppcId }) behaviour is kept.
+const ADDRESS_REQ_OBJECT_ID = /^[a-f0-9]{24}$/i;
+const pickAddressReqField = (req, keys) => {
+  const sources = [req.body || {}, req.query || {}];
+  for (const src of sources) {
+    for (const k of keys) {
+      const v = src[k];
+      if (v !== undefined && v !== null && typeof v !== 'object' && String(v).trim() !== '') {
+        return String(v).trim();
+      }
+    }
+  }
+  return null;
+};
+const addressReqPhoneVariants = (phone) => {
+  const raw = String(phone).trim();
+  const digits = raw.replace(/\D/g, '');
+  const variants = new Set([raw]);
+  if (digits) {
+    const last10 = digits.slice(-10);
+    [digits, last10, '+91' + last10, '91' + last10].forEach((v) => variants.add(v));
+  }
+  return Array.from(variants);
+};
+// legacyPpcIdFilter = exactly what the route queried before this change.
+const addressRequestFilter = (req, legacyPpcIdFilter) => {
+  const param = String(req.params.ppcId || '').trim();
+  if (ADDRESS_REQ_OBJECT_ID.test(param)) return { _id: param };
+
+  const id = pickAddressReqField(req, ['requestId', '_id', 'id']);
+  if (id && ADDRESS_REQ_OBJECT_ID.test(id)) return { ...legacyPpcIdFilter, _id: id };
+
+  const phone = pickAddressReqField(req, ['requesterPhoneNumber', 'phoneNumber']);
+  if (phone) {
+    return { ...legacyPpcIdFilter, requesterPhoneNumber: { $in: addressReqPhoneVariants(phone) } };
+  }
+  return legacyPpcIdFilter; // nothing supplied: old behaviour
+};
+
 router.put("/address-requests/delete/:ppcId", async (req, res) => {
   try {
-    const request = await AddressRequest.findOne({ ppcId: req.params.ppcId });
+    const request = await AddressRequest.findOne(addressRequestFilter(req, { ppcId: req.params.ppcId }));
 
     if (!request) {
       return res.status(404).json({ message: "Address request not found." });
@@ -16810,7 +16888,7 @@ router.put("/address-requests/delete/:ppcId", async (req, res) => {
 
 router.put("/address-requests/undo/:ppcId", async (req, res) => {
   try {
-    const request = await AddressRequest.findOne({ ppcId: req.params.ppcId });
+    const request = await AddressRequest.findOne(addressRequestFilter(req, { ppcId: req.params.ppcId }));
 
     if (!request) {
       return res.status(404).json({ message: "Address request not found." });
@@ -16838,7 +16916,7 @@ router.put("/address-requests/send/:ppcId", async (req, res) => {
   try {
     const { ppcId } = req.params;
 
-    const request = await AddressRequest.findOne({ ppcId: parseInt(ppcId) });
+    const request = await AddressRequest.findOne(addressRequestFilter(req, { ppcId: parseInt(ppcId) }));
 
     if (!request) {
       return res.status(404).json({ message: "Address request not found." });

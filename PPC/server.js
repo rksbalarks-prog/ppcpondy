@@ -136,6 +136,9 @@ app.use(bodyParser.urlencoded({ extended: true, limit:'100mb'}));
 app.use((req, res, next) => {
   baseScope.runWithBase(req.query && req.query.base, next);
 });
+// Admin-only data routes need an admin token (ADMIN_GATE=off|log|enforce, default log;
+// ADMIN_GATE_ENFORCE=recommended blocks the safe subset). 15 Dec 2026
+app.use('/PPC', require('./utils/adminGate'));
 
 
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
@@ -593,6 +596,12 @@ app.use('/PPC', dataAddedMail.router);
 app.use('/PPC', adminReportMail.router);
 app.use('/PPC', adminExcelMail.router);
 app.use('/PPC', autoExpire.router); // Auto-expire: /auto-expire/status, /preview, /run-now, /mode
+// 15 Dec 2026: routes the website/admin/app call that were missing (all read-only
+// over existing collections; own flag collections). BEFORE SingleSendRouter.
+app.use('/PPC', require('./UserCall/UserCallRouter')); // /user-call/*, /get-all-user-call
+app.use('/PPC', require('./CalledExperience/CalledExperienceRouter')); // /called-experience
+app.use('/PPC', require('./PropertyViews/PropertyViewRouter')); // /save-property-view, /get-all-property-views
+app.use('/PPC', require('./NotificationCount/NotificationCountRouter')); // /notification-user-count
 app.use('/PPC', SingleSendRouter)
 app.use('/PPC', EditBuyerBillRouter);
 app.use('/PPC', messageRoutes);

@@ -98,7 +98,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final removed = n;
     setState(() => _items = _items.where((x) => x.id != n.id).toList());
     try {
-      await AccountService.deleteByTime(n.createdAtRaw);
+      await AccountService.deleteByTime(n.createdAtRaw,
+          phoneNumber: context.read<SessionProvider>().phoneNumber);
       if (mounted) showToast(context, 'Notification deleted');
     } catch (e) {
       if (!mounted) return;

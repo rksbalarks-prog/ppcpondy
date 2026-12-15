@@ -122,4 +122,76 @@ export const registerAdminAuthInterceptors = () => {
       return Promise.reject(error);
     }
   );
+
+  wrapFetchOnce(API);
+};
+
+/**
+ * Some admin pages call the backend with window.fetch instead of axios, so the
+ * axios interceptor above never sees them. Wrap fetch once so those calls carry
+ * the same token:
+ *   - only for URLs that start with REACT_APP_API_URL (our backend),
+ *   - only when the caller did not set its own Authorization header,
+ *   - never for /rcm/* (the PPC call-management pages use their own staff token),
+ *   - headers only: body, method and Content-Type are left alone, so FormData
+ *     uploads keep their browser-generated multipart boundary.
+ * A 401 { code: 'TOKEN_INVALID' } on a call we added the token to logs out the
+ * same way the axios handler does. The response itself is passed back to the
+ * caller unchanged, so each page still shows its own error.
+ */
+let fetchWrapped = false;
+const wrapFetchOnce = (apiRaw) => {
+  if (fetchWrapped || typeof window === 'undefined' || typeof window.fetch !== 'function') return;
+  const API = String(apiRaw || '').trim().replace(/\/+$/, '');
+  if (!API) return; // without a known backend URL we cannot tell our calls apart
+  fetchWrapped = true;
+
+  const originalFetch = window.fetch.bind(window);
+
+  window.fetch = function adminFetch(input, init) {
+    let attached = false;
+    try {
+      const token = getAdminToken();
+      const url =
+        typeof input === 'string'
+          ? input
+          : input && typeof input.url === 'string'
+            ? input.url
+            : String(input || '');
+      const rest = url.startsWith(API) ? url.slice(API.length) : null;
+      const isOurs = rest !== null && (rest === '' || /^[/?#]/.test(rest));
+      const isRcm = isOurs && /^\/rcm(?:[/?#]|$)/i.test(rest);
+      if (token && isOurs && !isRcm) {
+        const isRequest = typeof Request !== 'undefined' && input instanceof Request;
+        const source = (init && init.headers) || (isRequest ? input.headers : undefined);
+        const headers = new Headers(source || {});
+        if (!headers.has('Authorization')) {
+          headers.set('Authorization', `Bearer ${token}`);
+          init = { ...(init || {}), headers };
+          attached = true;
+        }
+      }
+    } catch (_) {
+      /* never let the wrapper break a request */
+    }
+
+    const result = originalFetch(input, init);
+    if (!attached) return result;
+    return result.then((res) => {
+      try {
+        if (res && res.status === 401) {
+          res
+            .clone()
+            .json()
+            .then((data) => {
+              if (data && data.code === 'TOKEN_INVALID') forceLogout();
+            })
+            .catch(() => {});
+        }
+      } catch (_) {
+        /* ignore */
+      }
+      return res;
+    });
+  };
 };

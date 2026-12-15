@@ -87,9 +87,12 @@ void main() {
             ppcId: '9', who: '9000000004'),
         '/offers/delete/9/9000000004',
       );
-      // Routes that also rewrite the property status are not offered.
-      expect(ActivityService.feedByKey('interestedBuyers')!.deletePath, isNull);
-      expect(ActivityService.feedByKey('mySoldOutReports')!.deletePath, isNull);
+      // Since 15 Dec 2026 these routes only touch the request entry, never
+      // the property status, so the app offers Remove on them too.
+      expect(ActivityService.feedByKey('interestedBuyers')!.deletePath,
+          '/interest/delete/{ppcId}/{who}');
+      expect(ActivityService.feedByKey('mySoldOutReports')!.deletePath,
+          '/soldout/delete/{ppcId}/{phone}');
     });
 
     test('address request lists follow the web (owner menu = /buyer/)', () {
