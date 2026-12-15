@@ -106,6 +106,11 @@ class PondyHub {
   /// The app the person installed.
   static PondyApp get host => _host;
 
+  /// Every app, the installed one FIRST, then the rest in their usual order
+  /// (login switch grid + switch strip; owner, 15 Dec 2026).
+  static List<PondyApp> get ordered =>
+      [_host, ...PondyApp.values.where((a) => a != _host)];
+
   /// The admin's "Show other apps inside the app" switch (the installed app's
   /// own server, read by its lib/hub_login.dart). Off = no switch strip, no
   /// "Our apps" menu, nothing opens inside. Remembered for the next start.

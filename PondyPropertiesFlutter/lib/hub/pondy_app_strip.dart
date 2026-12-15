@@ -1,12 +1,13 @@
 // The switch between the Pondy apps (see pondy_hub.dart): a slim bar of four
 // buttons - Rent | Property | Jobs | Matrimony - on each app's home screen. The
-// one of the app it sits in is filled; a tap on another opens that app INSIDE
+// one of the app it sits in comes FIRST and is filled with its brand colour; a tap on another opens that app INSIDE
 // this one. Logo above, name below: four names do not fit side by side.
 
 import 'package:flutter/material.dart';
 
 import 'pondy_apps_tour.dart';
 import 'pondy_hub.dart';
+import 'pondy_login.dart' show PondyLoginBrand;
 
 class PondyAppStrip extends StatefulWidget {
   const PondyAppStrip({super.key, required this.current, this.base});
@@ -52,7 +53,7 @@ class _PondyAppStripState extends State<PondyAppStrip> {
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
       child: Row(
         children: [
-          for (final app in PondyApp.values) ...[
+          for (final app in PondyHub.ordered) ...[
             Expanded(
               child: _Pill(
                 app: app,
@@ -60,7 +61,7 @@ class _PondyAppStripState extends State<PondyAppStrip> {
                 onTap: () => PondyHub.open(context, app, base: base),
               ),
             ),
-            if (app != PondyApp.values.last) const SizedBox(width: 6),
+            if (app != PondyHub.ordered.last) const SizedBox(width: 6),
           ],
         ],
       ),
@@ -77,51 +78,84 @@ class _Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = app.color;
+    // Same colours as the login page's switch: the app you are on is filled
+    // with its brand colour (white logo ring + white name), the rest stay grey.
+    final brand = app == PondyApp.matrimony ? null : PondyLoginBrand.of(app);
+    final light = brand?.accent ?? app.color;
+    final deep = brand?.dark ?? app.color;
     return Semantics(
       button: true,
       selected: active,
       label: active ? '${app.title}, you are here' : 'Open ${app.title}',
-      child: Material(
-        color: active ? color.withValues(alpha: 0.10) : const Color(0xFFF5F6FA),
-        shape: RoundedRectangleBorder(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: active ? color : const Color(0xFFE1E4EC),
-            width: active ? 1.4 : 1,
+          color: active ? null : const Color(0xFFF5F6FA),
+          gradient: active
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [light, deep],
+                )
+              : null,
+          border: Border.all(
+            color: active ? deep : const Color(0xFFE1E4EC),
+            width: 1,
           ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: active ? null : onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(4, 5, 4, 5),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ClipOval(
-                  child: Image.asset(
-                    app.logo,
-                    width: 26,
-                    height: 26,
-                    fit: BoxFit.cover,
+          boxShadow: active
+              ? [
+                  BoxShadow(
+                    color: deep.withValues(alpha: 0.30),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
                   ),
-                ),
-                const SizedBox(height: 3),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    app.short,
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: 12,
-                      height: 1.1,
-                      fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                      color: active ? color : const Color(0xFF3A3F4B),
+                ]
+              : null,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: active ? null : onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 5, 4, 5),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(1.5),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: active ? Colors.white : Colors.transparent,
+                    ),
+                    child: ClipOval(
+                      child: Image.asset(
+                        app.logo,
+                        width: 26,
+                        height: 26,
+                        fit: BoxFit.cover,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 3),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      app.short,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.1,
+                        fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                        color: active ? Colors.white : const Color(0xFF3A3F4B),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

@@ -1306,7 +1306,7 @@ class _PondyLoginAppGridState extends State<PondyLoginAppGrid> {
   }
 
   Widget _grid(BuildContext context) {
-    const apps = PondyApp.values;
+    final apps = PondyHub.ordered; // the installed app first
     Widget tile(PondyApp app) => Expanded(
           child: _Tile(
             app: app,
@@ -1343,50 +1343,82 @@ class _Tile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The app you are on is filled with its brand colour (white words, tick);
+    // the others stay white so the selected one stands out.
+    final text = active ? Colors.white : _Look.ink;
     return Semantics(
       button: true,
       selected: active,
       label: active ? '${app.title}, you are here' : 'Open ${app.title}',
       excludeSemantics: true,
-      child: Material(
-        color: Colors.white,
-        elevation: active ? 2 : 0,
-        shadowColor: Colors.black26,
-        shape: RoundedRectangleBorder(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(18),
-          side: BorderSide(
-            color: active ? color.accent : _Look.outline.withValues(alpha: 0.7),
-            width: active ? 2 : 1,
+          color: active ? null : Colors.white,
+          gradient: active
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [color.accent, color.dark],
+                )
+              : null,
+          border: Border.all(
+            color: active ? color.dark : _Look.outline.withValues(alpha: 0.7),
+            width: 1,
           ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: active ? null : onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 56),
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Row(
-                children: [
-                  ClipOval(
-                    child: Image.asset(app.logo, width: 32, height: 32, fit: BoxFit.cover),
+          boxShadow: active
+              ? [
+                  BoxShadow(
+                    color: color.dark.withValues(alpha: 0.35),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      app.short,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.instrumentSans(
-                        fontSize: 15,
-                        height: 20 / 15,
-                        letterSpacing: 0.2,
-                        fontWeight: FontWeight.w600,
-                        color: active ? color.dark : _Look.ink,
+                ]
+              : null,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(18),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: active ? null : onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: active ? Colors.white : Colors.transparent,
+                      ),
+                      child: ClipOval(
+                        child: Image.asset(app.logo, width: 32, height: 32, fit: BoxFit.cover),
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        app.short,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.instrumentSans(
+                          fontSize: 15,
+                          height: 20 / 15,
+                          letterSpacing: 0.2,
+                          fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                          color: text,
+                        ),
+                      ),
+                    ),
+                    if (active)
+                      const Icon(Icons.check_circle_rounded, size: 20, color: Colors.white),
+                  ],
+                ),
               ),
             ),
           ),
