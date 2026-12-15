@@ -10,20 +10,24 @@
  *
  * Load it with:  <script src=".../pondy-admin-switch.js" data-app="rp" defer></script>
  *   data-app    pm | rp | pp | pj   (which admin this is)
- *   data-allow  "1" = the page already checked the role (PM prints the tag
- *               for the owner only)
+ *   data-allow  "1" = the page already checked who may see it (PM prints
+ *               the tag for anyone signed in)
  *   data-mount  CSS selector to draw the bar INSIDE (PM header); without it
  *               the bar floats at the top centre of the page
  *   data-api    PJ only: API base for /admin/auth/me (default /api)
  *
- * Who sees it: the top admin role only.
- *   PM  owner (decided by the PHP layout)
- *   RP  adminRole admin / SuperAdmin       (localStorage, set at login)
- *   PP  adminRole Admin / superadmin       (localStorage, set at login)
- *   PJ  role super                         (GET /admin/auth/me, session cookie)
- * A tap opens that admin in its own tab (one named tab per admin, so a second
- * tap goes back to the same tab). Each admin keeps its own login; nothing
- * here logs anyone in or reads any password or token.
+ * Who sees it: every signed-in staff member (owner, 15 Dec 2026).
+ *   PM  printed by the PHP layout for anyone signed in
+ *   RP  dashboard pages, signed in (adminToken / adminName in localStorage)
+ *   PP  dashboard pages, signed in (adminToken / adminName in localStorage)
+ *   PJ  GET /admin/auth/me answers (session cookie)
+ * ONE LOGIN: a tap asks this admin's own server to sign "this is me" and
+ * goes through the Pondicherry Matrimony admin, which applies the owner's
+ * Admin Access rules (what each role becomes in each admin) and signs the
+ * person in on the other side - see PM protected/components/AdminHub.php.
+ * No access = a page that says so. The other admin opens in its own tab (one
+ * named tab per admin, reused). No password or token is read or sent here
+ * beyond this admin's own session.
  */
 (function () {
   'use strict';
@@ -65,17 +69,14 @@
 
   /* ---------- who may see it ---------- */
 
-  // RP + PP: the dashboard pages only (the login page is /process/), and the
-  // role saved at login. Roles seen on live 15 Dec 2026 - RP: admin,
-  // SuperAdmin, Trainee, Staff Rent; PP: Admin, superadmin, Trainee.
+  // RP + PP: the dashboard pages only (the login page is /process/admin),
+  // signed in - any role.
   function nodeAdminOk() {
     if (location.pathname.indexOf('/dashboard') === -1) return false;
-    var role = String(lsGet('adminRole') || '').replace(/[\s_-]/g, '').toLowerCase();
-    return role === 'admin' || role === 'superadmin';
+    return !!(lsGet('adminToken') && lsGet('adminName'));
   }
 
-  // PJ: ask the server once per page view of a non-login page. Roles on live:
-  // super, staff.
+  // PJ: ask the server once per page view of a non-login page (any role).
   var pjState = null; // null = not asked, 'wait', true, false
   function pjOk() {
     if (/\/login\/?$/.test(location.pathname)) { pjState = null; return false; }
@@ -94,7 +95,7 @@
           var j = JSON.parse(x.responseText);
           var d = (j && j.data) || j || {};
           if (d.admin) d = d.admin;
-          done(String(d.role || '').toLowerCase() === 'super');
+          done(!!(d && d.id));
         } catch (e) { done(false); }
       };
       x.send();
@@ -141,6 +142,131 @@
     '@media print{#pondy-admin-switch{display:none!important}}' +
     '@media (prefers-reduced-motion:reduce){#pondy-admin-switch a.pas-app{transition:none}}';
 
+  /* ---------- the one-login hop (RP / PP / PJ; PM is a plain link) ---------- */
+
+  var SELF = null;
+  for (var q = 0; q < APPS.length; q++) if (APPS[q].key === APP) SELF = APPS[q];
+
+  // A second tap on the same admin within 3 s only brings its tab forward
+  // (two hops at once would race each other for the same sign-in).
+  var busy = {};
+  function tooSoon(key) {
+    var t = new Date().getTime();
+    if (busy[key] && t - busy[key] < 3000) return true;
+    busy[key] = t;
+    return false;
+  }
+  function focusTab(key) {
+    try { var w = window.open('', 'pondy_admin_' + key); if (w) w.focus(); } catch (e) {}
+  }
+
+  // Write a short message (and the other admin's own login link) into a tab we opened.
+  function say(w, msg, p) {
+    try {
+      var d = w.document, b = d.body;
+      b.innerHTML = '';
+      var box = d.createElement('div');
+      box.setAttribute('style', 'font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;padding:24px;color:#444;max-width:520px');
+      box.appendChild(d.createTextNode(String(msg).slice(0, 300)));
+      if (p) {
+        var a = d.createElement('a');
+        a.href = p.url;
+        a.rel = 'noopener';
+        a.textContent = 'Open the ' + p.full + ' login';
+        a.setAttribute('style', 'display:block;margin-top:14px;color:#1a73e8;font-weight:600;text-decoration:none');
+        box.appendChild(a);
+      }
+      b.appendChild(box);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // Send the opened tab on. A tab the person already closed stays closed - this
+  // page is never dragged away when a tab exists. No tab at all (pop-ups
+  // blocked): go in this tab.
+  function send(w, url) {
+    if (w) {
+      if (w.closed) return;
+      try { w.location.href = url; } catch (e) {}
+      try { w.focus(); } catch (e) {}
+      return;
+    }
+    location.href = url;
+  }
+
+  // PM: a plain link to index.php?r=adminHub/go (the server does the rest; a
+  // Ctrl / middle click opens it in a new tab and works there too).
+  function goPm(p) {
+    return function (ev) {
+      if (ev && (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button === 1)) return true;
+      if (tooSoon(p.key)) { if (ev) ev.preventDefault(); focusTab(p.key); return false; }
+      return true;
+    };
+  }
+
+  // RP / PP / PJ: open the tab first (a tab opened after an await is blocked
+  // as a pop-up), ask our own server for the signed hop, then send the tab there.
+  // Ctrl / Shift / middle click = a new tab every time, same hop.
+  function goVia(p) {
+    return function (ev) {
+      var fresh = !!(ev && (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button === 1));
+      if (ev) ev.preventDefault();
+      if (!fresh && tooSoon(p.key)) { focusTab(p.key); return false; }
+      var w = null;
+      try { w = window.open('', fresh ? '_blank' : 'pondy_admin_' + p.key); } catch (e) {}
+      try { if (w) w.focus(); } catch (e) {}
+      var blank = false;
+      try { blank = !!(w && w.document && w.document.body && !w.document.body.childNodes.length); } catch (e) { blank = false; }
+      if (blank) {
+        try { w.document.title = p.full; } catch (e) {}
+        say(w, 'Opening the ' + p.full + '\u2026', null);
+      }
+      var done = false;
+      var finish = function (url, msg, status) {
+        if (done) return;
+        done = true;
+        // The hop only ever goes to the PM broker.
+        if (url && /^https:\/\/admin\.pondicherrymatrimony\.com\//.test(url)) { send(w, url); return; }
+        busy[p.key] = 0;
+        if (!msg) {
+          msg = status === 401 ? 'Your ' + (SELF ? SELF.full : 'admin') + ' session has ended. Sign in again here, then tap the switch.'
+                               : 'Could not open the ' + p.full + '. Try again.';
+        }
+        if (blank && w && !w.closed && say(w, msg, status === 401 ? null : p)) return;
+        try { window.alert(msg); } catch (e) {}
+      };
+      var x = new XMLHttpRequest();
+      try {
+        if (APP === 'pj') {
+          x.open('POST', API.replace(/\/$/, '') + '/admin/hub/go', true);
+          x.withCredentials = true;
+        } else {
+          x.open('POST', '/PPC/PPC/admin-hub/go', true);
+          var t = lsGet('adminToken');
+          if (t) x.setRequestHeader('Authorization', 'Bearer ' + t);
+          // Whose session this is, when the switch opened it (hub-sso.html keeps it).
+          var hp = lsGet('adminHubProof');
+          if (hp) x.setRequestHeader('X-Admin-Hub-Proof', hp);
+        }
+        x.setRequestHeader('Content-Type', 'application/json');
+        x.timeout = 20000;
+      } catch (e) { finish('', '', 0); return false; }
+      x.onload = function () {
+        var url = '', msg = '';
+        try {
+          var j = JSON.parse(x.responseText);
+          url = (j && (j.url || (j.data && j.data.url))) || '';
+          msg = (j && (j.message || j.error)) || '';
+        } catch (e) {}
+        finish(String(url), x.status === 401 ? '' : String(msg), x.status);
+      };
+      x.onerror = function () { finish('', 'Could not reach the server. Check the connection and try again.', 0); };
+      x.ontimeout = function () { finish('', 'The server did not answer. Try again.', 0); };
+      try { x.send(JSON.stringify({ to: p.key })); } catch (e) { finish('', '', 0); }
+      return false;
+    };
+  }
+
   var box = null;
 
   function el(tag, cls, text) {
@@ -173,8 +299,13 @@
         item.setAttribute('aria-current', 'page');
         item.title = 'You are in the ' + p.full;
       } else {
-        item.href = p.url;
+        item.href = APP === 'pm' ? 'index.php?r=adminHub/go&to=' + p.key : p.url;
         item.target = 'pondy_admin_' + p.key; // one tab per admin, reused
+        item.onclick = APP === 'pm' ? goPm(p) : goVia(p);
+        if (APP !== 'pm') {
+          // Middle click: same hop in a new tab (not the other admin's plain login page).
+          item.addEventListener('auxclick', (function (h) { return function (ev) { if (ev.button === 1) h(ev); }; })(item.onclick));
+        }
         item.title = 'Open the ' + p.full + ' (new tab)';
         item.setAttribute('aria-label', item.title);
       }

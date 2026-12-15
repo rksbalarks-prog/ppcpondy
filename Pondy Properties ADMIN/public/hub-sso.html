@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Signing you in…</title>
+<!--
+  Admins switch landing page (owner, 15 Dec 2026). The same file is in the
+  Rent Pondy and Pondy Property admins (public/hub-sso.html). The Pondicherry
+  Matrimony admin (the broker) sends staff here with a one-minute, one-use
+  grant in the #fragment (never sent to any server log). We trade it at our
+  own API (/admin-hub/sso, see PPC/AdminHub) for the normal admin session -
+  the same localStorage keys the admin's own OTP login writes - and open the
+  dashboard. adminHubProof = whose session this is (signed by our server, tied
+  to this very token, holding the broker's binding); the next switch from
+  here sends it back. Any older one is dropped first.
+-->
+<style>
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f4f6f8;
+       font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;color:#222}
+  .c{background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.08);padding:28px 30px;max-width:420px;margin:16px;text-align:center}
+  .sp{width:28px;height:28px;border:3px solid #dfe3e8;border-top-color:#1f8a3b;border-radius:50%;margin:0 auto 14px;animation:r .8s linear infinite}
+  @keyframes r{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.sp{animation:none}}
+  h1{font-size:18px;margin:0 0 6px}p{margin:0;color:#555}a{color:#1a73e8;font-weight:600;text-decoration:none}
+</style>
+</head>
+<body>
+<div class="c" id="box" role="status" aria-live="polite"><div class="sp"></div><h1>Signing you in…</h1><p>Opening the admin panel.</p></div>
+<script>
+(function () {
+  var PP = /pondyproperty/i.test(location.hostname);
+  var API = '/PPC/PPC';
+  var HOME = '/process/dashboard/statistics';
+  var LOGIN = '/process/admin';
+  var m = /[#&]t=([^&]+)/.exec(location.hash || '');
+  var t = '';
+  try { t = m ? decodeURIComponent(m[1]) : ''; } catch (e) { t = ''; }
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+
+  function show(title, msg) {
+    var b = document.getElementById('box');
+    b.innerHTML = '<h1></h1><p></p><p style="margin-top:16px"><a></a></p>';
+    b.querySelector('h1').textContent = title;
+    b.querySelector('p').textContent = msg;
+    var a = b.querySelector('a'); a.href = LOGIN; a.textContent = 'Open the login page';
+  }
+  function ls(k, v) { try { if (v === null || v === undefined || v === '') localStorage.removeItem(k); else localStorage.setItem(k, String(v)); } catch (e) {} }
+
+  if (!t) { show('Link expired', 'Go back and tap the switch again.'); return; }
+
+  fetch(API + '/admin-hub/sso', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'omit', body: JSON.stringify({ t: t })
+  }).then(function (r) { return r.json().catch(function () { return {}; }); }).then(function (j) {
+    if (!j || !j.success || !j.token) { show('Could not sign you in', (j && j.message) || 'Try the switch again.'); return; }
+    // A fresh session for this person: drop the last one's keys first.
+    ['adminToken', 'isAuthenticated', 'otpVerified', 'adminName', 'adminRole', 'adminBase', 'rolePermissions', 'adminHubProof']
+      .forEach(function (k) { ls(k, null); });
+    ls('adminToken', j.token);
+    ls('adminName', j.name);
+    ls('adminRole', j.role);
+    ls('adminBase', j.base || 'ALL');
+    ls('adminHubProof', j.proof || null);
+    if (!PP) { ls('isAuthenticated', 'true'); ls('otpVerified', 'true'); }
+    return fetch(API + '/get-role-permissions', { headers: { Authorization: 'Bearer ' + j.token } })
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (txt) { if (txt) ls('rolePermissions', txt); })
+      .catch(function () {})
+      .then(function () { location.replace(HOME); });
+  }).catch(function () { show('Could not sign you in', 'The server did not answer. Try the switch again.'); });
+})();
+</script>
+</body>
+</html>

@@ -139,6 +139,7 @@ app.use((req, res, next) => {
 // Admin-only data routes need an admin token (ADMIN_GATE=off|log|enforce, default log;
 // ADMIN_GATE_ENFORCE=recommended blocks the safe subset). 15 Dec 2026
 app.use('/PPC', require('./utils/adminGate'));
+app.use('/PPC', require('./AdminHub')({ app: 'pp' })); // Admins switch: /admin-hub/go|sso|accounts + the switch-made account guard (15 Dec 2026)
 
 
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
