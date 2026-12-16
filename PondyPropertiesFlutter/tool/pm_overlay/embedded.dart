@@ -6,6 +6,8 @@
 // First screen (PmHubGate): the person's Home when their number has a profile,
 // the register page when it has none. Without a good Pondy Pass the number is
 // proved once with an OTP first (PmConfirmCard), then the same two pages.
+// The register page opens with the "Profiles waiting for you" pop-up over it
+// (pm_hub_teaser.dart, owner 16 Dec 2026), which closes by itself.
 
 import 'dart:async';
 
@@ -22,6 +24,7 @@ import 'package:pmpondy/design/app_design.dart';
 import 'package:pmpondy/design/app_font_scale.dart';
 import 'package:pmpondy/l10n/app_lang.dart';
 import 'package:pmpondy/pm_hub_login.dart';
+import 'package:pmpondy/pm_hub_teaser.dart';
 import 'package:pmpondy/views/DashboardWidget.dart';
 import 'package:pmpondy/views/register/full_register_page.dart';
 import 'package:pondy_host/hub/pondy_hub.dart';
@@ -97,6 +100,10 @@ class PmHubGate extends StatefulWidget {
   static Widget Function(String phone) register = (phone) =>
       FullRegisterPage(mobile: phone, countryCode: '+91');
 
+  /// The profiles pop-up over the register page. Tests swap it out.
+  static Future<void> Function(BuildContext context, bool Function() wanted)
+      teaser = PmHubTeaser.show;
+
   @override
   State<PmHubGate> createState() => _PmHubGateState();
 }
@@ -138,12 +145,29 @@ class _PmHubGateState extends State<PmHubGate> {
         _ => null,
       };
     });
-    if (s.step == PmHubStep.register) _register(s.phone);
+    if (s.step == PmHubStep.register) {
+      PmHubTeaser.load(); // the cards load while the page slides in
+      _register(s.phone, teaser: true);
+    }
   }
 
-  void _register(String phone) => Navigator.of(context).push(
-    MaterialPageRoute<void>(builder: (_) => PmHubGate.register(phone)),
-  );
+  void _register(String phone, {bool teaser = false}) {
+    final nav = Navigator.of(context);
+    final page = MaterialPageRoute<void>(
+      builder: (_) => PmHubGate.register(phone),
+    );
+    nav.push(page);
+    if (!teaser) return;
+    // over the register page once it is in place, and only while it is the
+    // page in front (the navigator's context: on top of it, not this gate)
+    final navContext = nav.context;
+    bool wanted() => mounted && navContext.mounted && page.isCurrent;
+    Future<void>.delayed(const Duration(milliseconds: 450), () {
+      if (wanted() && navContext.mounted) {
+        PmHubGate.teaser(navContext, wanted);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

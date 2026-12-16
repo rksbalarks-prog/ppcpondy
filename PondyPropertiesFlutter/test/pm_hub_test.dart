@@ -16,6 +16,7 @@ import 'package:pondy_properties/hub_apps/pm/api_http.dart' show appNavigatorKey
 import 'package:pondy_properties/hub_apps/pm/brand.dart';
 import 'package:pondy_properties/hub_apps/pm/embedded.dart';
 import 'package:pondy_properties/hub_apps/pm/pm_hub_login.dart';
+import 'package:pondy_properties/hub_apps/pm/pm_hub_teaser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _a = '9000000001';
@@ -72,6 +73,9 @@ void main() {
     PmHubGate.login = () => const Text('PM LOGIN');
     PmHubGate.register =
         (phone) => Scaffold(appBar: AppBar(), body: Text('REGISTER $phone'));
+    // no profiles pop-up unless a test asks for it (it would call the server)
+    PmHubGate.teaser = (context, wanted) async {};
+    PmHubTeaser.reset();
   });
 
   tearDown(() {
@@ -515,6 +519,117 @@ void main() {
       PondyOtp.setHostPhone(_a);
       byRoute((_, _) => {'status': 4});
       expect((await PmHubLogin.decide()).step, PmHubStep.confirm);
+    });
+  });
+  group('profiles pop-up over Register', () {
+    Map<String, dynamic> card(String id, String gender, {Object height = 160}) =>
+        {
+          'profile_id': id,
+          'gender': gender,
+          'age': 26,
+          'height': height,
+          'religion': 'Hindu',
+          'mother_tongue': 'Tamil',
+          'education': 'B.E.',
+          'occupation': 'Engineer',
+          'city': 'Pondicherry',
+          'state': 'Puducherry',
+          'photo': 'up-$id.jpg',
+        };
+
+    Widget gate() => MaterialApp(
+          navigatorKey: appNavigatorKey,
+          initialRoute: '/',
+          routes: {'/': (_) => const PmHubGate()},
+        );
+
+    test('a showcase card: Bride / Groom for a name, photo needed', () {
+      final b = PmHubTeaser.cardFrom(card('PM1', 'Female'))!;
+      expect(b.name, 'Bride');
+      expect(b.age, 26);
+      expect(b.height, 160);
+      expect(b.prfl_img, 'up-PM1.jpg');
+      expect(b.photoEveryone, 1);
+      expect(PmHubTeaser.cardFrom(card('PM2', 'Male'))!.name, 'Groom');
+      // a height typed in feet is left out
+      expect(PmHubTeaser.cardFrom(card('PM3', 'Male', height: 5))!.height, 0);
+      expect(PmHubTeaser.cardFrom({...card('PM4', 'Female'), 'photo': ''}),
+          isNull);
+      expect(
+          PmHubTeaser.cardFrom(
+              {...card('PM5', 'Female'), 'photo': 'default_female.png'}),
+          isNull);
+    });
+
+    test('brides and grooms take turns, each with its own id', () {
+      final b = [for (final i in [1, 2, 3]) PmHubTeaser.cardFrom(card('B$i', 'Female'))!];
+      final g = [PmHubTeaser.cardFrom(card('G1', 'Male'))!];
+      final m = PmHubTeaser.mix(b, g);
+      expect([for (final r in m) r.profile_id], ['B1', 'G1', 'B2', 'B3']);
+      expect({for (final r in m) r.id}.length, 4);
+      expect(m.every((r) => r.id < 0), isTrue);
+    });
+
+    // animations move only on frames: step through time
+    Future<void> run(WidgetTester tester, Duration d) async {
+      for (var left = d; left > Duration.zero; left -= const Duration(milliseconds: 250)) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+    }
+
+    void withCards() {
+      PmHubTeaser.fetch = () async => PmHubTeaser.mix(
+            [PmHubTeaser.cardFrom(card('PMB1', 'Female'))!],
+            [PmHubTeaser.cardFrom(card('PMG1', 'Male'))!],
+          );
+      PmHubGate.teaser = PmHubTeaser.show;
+    }
+
+    testWidgets('no profile: Register, the pop-up over it, gone by itself',
+        (tester) async {
+      withCards();
+      _server(() => {'status': 3});
+      await _pass(_a);
+      await tester.pumpWidget(gate());
+      await run(tester, const Duration(seconds: 3));
+      expect(find.text('Profiles waiting for you'), findsOneWidget);
+      expect(find.textContaining('Bride, 26'), findsWidgets);
+      await run(tester, PmHubTeaser.life - const Duration(seconds: 3));
+      expect(find.text('Profiles waiting for you'), findsOneWidget);
+      await run(tester, const Duration(seconds: 5));
+      expect(find.text('Profiles waiting for you'), findsNothing);
+      expect(find.text('REGISTER $_a'), findsOneWidget);
+    });
+
+    testWidgets('Register free closes it; Create my profile shows no pop-up',
+        (tester) async {
+      withCards();
+      _server(() => {'status': 3});
+      await _pass(_a);
+      await tester.pumpWidget(gate());
+      await run(tester, const Duration(seconds: 3));
+      await tester.tap(find.byKey(const ValueKey('pm-teaser-register')));
+      await run(tester, const Duration(seconds: 2));
+      expect(find.text('Profiles waiting for you'), findsNothing);
+      expect(find.text('REGISTER $_a'), findsOneWidget);
+      // back, then Create my profile: straight to the page
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create my profile'));
+      await run(tester, const Duration(seconds: 2));
+      expect(find.text('Profiles waiting for you'), findsNothing);
+      expect(find.text('REGISTER $_a'), findsOneWidget);
+    });
+
+    testWidgets('no profiles to show: just Register', (tester) async {
+      PmHubTeaser.fetch = () async => [];
+      PmHubGate.teaser = PmHubTeaser.show;
+      _server(() => {'status': 3});
+      await _pass(_a);
+      await tester.pumpWidget(gate());
+      await run(tester, const Duration(seconds: 3));
+      expect(find.text('Profiles waiting for you'), findsNothing);
+      expect(find.text('REGISTER $_a'), findsOneWidget);
     });
   });
 }
