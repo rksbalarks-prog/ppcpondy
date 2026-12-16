@@ -592,12 +592,12 @@ void main() {
       await _pass(_a);
       await tester.pumpWidget(gate());
       await run(tester, const Duration(seconds: 3));
-      expect(find.text('Profiles waiting for you'), findsOneWidget);
+      expect(find.byKey(const ValueKey('pm-teaser')), findsOneWidget);
       expect(find.textContaining('Bride, 26'), findsWidgets);
       await run(tester, PmHubTeaser.life - const Duration(seconds: 3));
-      expect(find.text('Profiles waiting for you'), findsOneWidget);
+      expect(find.byKey(const ValueKey('pm-teaser')), findsOneWidget);
       await run(tester, const Duration(seconds: 5));
-      expect(find.text('Profiles waiting for you'), findsNothing);
+      expect(find.byKey(const ValueKey('pm-teaser')), findsNothing);
       expect(find.text('REGISTER $_a'), findsOneWidget);
     });
 
@@ -610,14 +610,14 @@ void main() {
       await run(tester, const Duration(seconds: 3));
       await tester.tap(find.byKey(const ValueKey('pm-teaser-register')));
       await run(tester, const Duration(seconds: 2));
-      expect(find.text('Profiles waiting for you'), findsNothing);
+      expect(find.byKey(const ValueKey('pm-teaser')), findsNothing);
       expect(find.text('REGISTER $_a'), findsOneWidget);
       // back, then Create my profile: straight to the page
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tester.tap(find.text('Create my profile'));
       await run(tester, const Duration(seconds: 2));
-      expect(find.text('Profiles waiting for you'), findsNothing);
+      expect(find.byKey(const ValueKey('pm-teaser')), findsNothing);
       expect(find.text('REGISTER $_a'), findsOneWidget);
     });
 
@@ -628,7 +628,7 @@ void main() {
       await _pass(_a);
       await tester.pumpWidget(gate());
       await run(tester, const Duration(seconds: 3));
-      expect(find.text('Profiles waiting for you'), findsNothing);
+      expect(find.byKey(const ValueKey('pm-teaser')), findsNothing);
       expect(find.text('REGISTER $_a'), findsOneWidget);
     });
   });
