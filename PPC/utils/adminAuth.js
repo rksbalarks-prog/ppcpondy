@@ -26,7 +26,9 @@ const SECRET =
       '[adminAuth] ADMIN_JWT_SECRET is not set — using an insecure built-in ' +
         'fallback. Set ADMIN_JWT_SECRET in the backend environment for production.'
     );
-    return 'ppc-insecure-dev-secret-change-me';
+    // No fixed fallback string any more (16 Dec 2026): a known string would let
+    // anyone forge an admin token. Random per process = logins end on restart.
+    return crypto.randomBytes(48).toString('hex');
   })();
 
 // Token lifetime in days. Default 0 = NEVER expires (the admin stays logged in
@@ -45,12 +47,55 @@ const b64url = (buf) =>
 const sign = (data) =>
   b64url(crypto.createHmac('sha256', SECRET).update(data).digest());
 
+// ---- Revoke (16 Dec 2026, owner: "fix the rp pp holes") ----
+// Every token now carries iat (issued-at). Tokens made before this change have
+// no iat and are refused once, so everyone signs in again a single time - that
+// throws away any token that the old open OTP routes may have handed out.
+// A token is also refused when its admin account was deleted, renamed or given
+// another role: a 30-second cache of (name -> roles) from the admin collection.
+// A token signed after the last cache load is let through until the next load,
+// so a freshly made account is never refused.
+let revokeCache = null;   // Map name -> Set(roles)
+let revokeCacheAt = 0;    // when the query behind revokeCache started
+let revokeLoading = false;
+function refreshRevokeCache() {
+  if (revokeLoading) return;
+  let M;
+  try { M = require('../Admin/AdminModel'); } catch (_) { return; }
+  revokeLoading = true;
+  const startedAt = Date.now();
+  Promise.resolve(M.find({}, { name: 1, role: 1 }).lean())
+    .then((rows) => {
+      const m = new Map();
+      for (const r of rows || []) {
+        const k = String(r.name);
+        if (!m.has(k)) m.set(k, new Set());
+        m.get(k).add(String(r.role || ''));
+      }
+      revokeCache = m;
+      revokeCacheAt = startedAt;
+    })
+    .catch(() => {})
+    .then(() => { revokeLoading = false; });
+}
+setTimeout(refreshRevokeCache, 3000).unref();
+setInterval(refreshRevokeCache, 30000).unref();
+
+function stillValid(payload) {
+  if (typeof payload.iat !== 'number') return false;
+  if (!revokeCache) return true; // not loaded yet (first seconds after a restart)
+  const roles = revokeCache.get(String(payload.name));
+  if (roles && roles.has(String(payload.role || ''))) return true;
+  return payload.iat >= revokeCacheAt;
+}
+
 /** Create a signed token for an authenticated admin. */
 function signAdminToken({ name, role, base }, ttlDays = TTL_DAYS) {
   const payload = {
     name,
     role,
     base: base || 'ALL',
+    iat: Date.now(),
   };
   // Only stamp an expiry when a positive TTL is configured. With ttlDays <= 0
   // the token carries no `exp` and is valid until the admin logs out (or the
@@ -90,6 +135,7 @@ function verifyAdminTokenString(token) {
   if (typeof payload.exp === 'number' && Date.now() > payload.exp) {
     return null;
   }
+  if (!stillValid(payload)) return null;
   return payload;
 }
 
@@ -117,4 +163,17 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-module.exports = { signAdminToken, verifyAdminTokenString, requireAdmin };
+const isSuper = (req) => !!(req.admin && /^super/i.test(String(req.admin.role || '')));
+
+/** Remove the password columns from an admin record (or array of them). super
+ *  admins keep the plain password, because the Users page shows it to them. */
+function stripSecret(doc, keepPlain) {
+  if (Array.isArray(doc)) return doc.map((d) => stripSecret(d, keepPlain));
+  const o = doc && typeof doc.toObject === 'function' ? doc.toObject() : { ...(doc || {}) };
+  delete o.password;
+  delete o.otp; delete o.otpExpiry; delete o.otpExpires;
+  if (!keepPlain) delete o.plainPassword;
+  return o;
+}
+
+module.exports = { signAdminToken, verifyAdminTokenString, requireAdmin, isSuper, stripSecret };

@@ -549,7 +549,9 @@ router.get('/user/data/:phone', async (req, res) => {
   try {
     const user = await UserLogin.findOne({ phone: req.params.phone });
     if (!user) return res.status(404).json({ message: 'User not found' });
-    return res.status(200).json({ message: 'User data fetched successfully', data: user });
+    const out = user.toObject ? user.toObject() : { ...user };
+    delete out.otp; // never send the login code (16 Dec 2026)
+    return res.status(200).json({ message: 'User data fetched successfully', data: out });
   } catch (error) {
     return res.status(500).json({ message: 'Something went wrong', error: error.message });
   }
@@ -569,6 +571,7 @@ router.delete('/user/delete/:phone', async (req, res) => {
 
 const buildUserDefaults = (userObj) => ({
   ...userObj,
+  otp: undefined, // never send the login code in a list (16 Dec 2026)
   remarks: userObj.remarks || '',
   updatedBy: userObj.updatedBy || null,
   updateDate: userObj.updateDate || null,
@@ -918,4 +921,4 @@ const sendOtpToPhone = async (phone, otp) => {
 };
 
 
-module.exports = router;
+module.exports = router;

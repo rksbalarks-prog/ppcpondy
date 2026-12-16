@@ -1,9 +1,10 @@
 const express = require('express');
 const router = express.Router();
+const { requireTop } = require('../utils/adminSecure'); // super admin only (16 Dec 2026)
 const Roll = require('../Roll/RollModel');
 
 // Create a new roll
-router.post('/roll-create', async (req, res) => {
+router.post('/roll-create', requireTop, async (req, res) => {
     const roll = new Roll({
         rollType: req.body.rollType,
         createdDate: req.body.createdDate  // Include the creation date in the request body
@@ -27,7 +28,7 @@ router.get('/roll-all', async (req, res) => {
 });
 
 // Update a roll
-router.put('/roll-update/:id', async (req, res) => {
+router.put('/roll-update/:id', requireTop, async (req, res) => {
     try {
         const roll = await Roll.findById(req.params.id);
         if (!roll) {
@@ -43,7 +44,7 @@ router.put('/roll-update/:id', async (req, res) => {
 });
 
 // Delete a roll
-router.delete('/roll-delete/:id', async (req, res) => {
+router.delete('/roll-delete/:id', requireTop, async (req, res) => {
     try {
         const deletedRoll = await Roll.findOneAndDelete({ _id: req.params.id });
         if (!deletedRoll) {

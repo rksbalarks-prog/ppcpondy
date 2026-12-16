@@ -12,7 +12,10 @@ const { getOfficeOtpNumbers } = require('../utils/otpNumbers'); // DB-backed OTP
 const { sendOtpSms } = require('../utils/smsSender'); // ✅ Correct import
 const { generateOTP, isWithinAllowedTime } = require('../utils/helpers');
 const AdminLogin = require('../Admin/AdminModel')
-const { signAdminToken, requireAdmin, verifyAdminTokenString } = require('../utils/adminAuth');
+const { signAdminToken, requireAdmin, verifyAdminTokenString, isSuper, stripSecret } = require('../utils/adminAuth');
+// Login safety (16 Dec 2026): per-admin OTP bound to the password step, tries /
+// resend limits, wrong-password limit, super-admin-only account management.
+const sec = require('../utils/adminSecure');
 
 
 
@@ -45,11 +48,17 @@ function verifyOtp(officeName, enteredOtp) {
 
 router.post('/send-otp-login', async (req, res) => {
   try {
-    const { adminName } = req.body;
+    const adminName = sec.cleanName((req.body || {}).adminName);
 
     if (!adminName) {
       return res.status(400).json({ success: false, message: 'Admin name is required' });
     }
+    // 16 Dec 2026: only for a name whose password was just checked.
+    if (!sec.passwordPassed(adminName)) {
+      return res.status(401).json({ success: false, message: 'Please enter your username and password again.' });
+    }
+    const gate = sec.sendGate(adminName);
+    if (!gate.ok) return res.status(gate.status).json({ success: false, message: gate.message });
 
     // Resolve officeName from the admin's stored record (authoritative source)
     // instead of trusting the client. Each AdminLogin doc has an `officeName`
@@ -81,7 +90,7 @@ router.post('/send-otp-login', async (req, res) => {
     //   });
     // }
 
-    const otp = generateOTP();
+    const otp = sec.newOtp();
     const results = [];
 
     for (const number of validNumbers) {
@@ -90,24 +99,18 @@ router.post('/send-otp-login', async (req, res) => {
     }
 
     const failed = results.filter(r => !r.success);
-    if (failed.length > 0) {
-      return res.status(500).json({
-        success: false,
-        message: 'Failed to send OTP to some or all numbers',
-        details: failed,
-      });
+    if (failed.length === results.length) {
+      return res.status(500).json({ success: false, message: 'Failed to send OTP. Please try again.' });
     }
+    if (failed.length) console.error('[admin-otp] some OTP numbers failed:', failed.length, 'of', results.length);
 
-    // ✅ Save OTP
-    storeOtp(officeName, otp);
+    // ✅ Save OTP (per admin)
+    sec.storeOtp(admin.name, otp);
 
     return res.json({
       success: true,
       message: `OTP sent to ${officeName} numbers`,
-      maskedNumbers: validNumbers.map(n =>
-        n.replace(/(\+\d{2})\d{6}(\d{2})/, '$1******$2')
-      ),
-      otpExpirySeconds: 300,
+      otpExpirySeconds: sec.OTP_LIFE_SECONDS,
     });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Internal Server Error' });
@@ -118,9 +121,10 @@ router.post('/send-otp-login', async (req, res) => {
 
 
 router.post('/verify-otp-login', async (req, res) => {
-  const { adminName, otp } = req.body;
+  const { otp } = req.body || {};
+  const adminName = sec.cleanName((req.body || {}).adminName);
 
-  if (!adminName || !otp) {
+  if (!adminName || !otp || (typeof otp !== 'string' && typeof otp !== 'number')) {
     return res.status(400).json({ success: false, message: 'Admin name and OTP are required' });
   }
 
@@ -131,11 +135,11 @@ router.post('/verify-otp-login', async (req, res) => {
   if (!admin) {
     return res.status(404).json({ success: false, message: 'Admin not found' });
   }
-  const officeName = admin.officeName || 'ADMIN';
-
-  const result = verifyOtp(officeName, otp);
+  // 16 Dec 2026: the code belongs to this admin, 5 tries.
+  const result = sec.checkOtp(admin.name, otp);
 
   if (result.success) {
+    sec.clearPassword(admin.name);
     // OTP verified → issue a signed session token. The admin app stores this
     // and sends it as `Authorization: Bearer <token>` on every request; it is
     // also what the route guard checks before letting the dashboard load.
@@ -164,17 +168,26 @@ const bcrypt = require('bcrypt');
 
 
 router.post('/adminlogin', async (req, res) => {
-    const { name, password, role, base: selectedBase } = req.body;
+    const { password, role, base: selectedBase } = req.body || {};
+    const name = sec.cleanName((req.body || {}).name);
 
     try {
+        if (!name || typeof password !== 'string' || !password) {
+            return res.status(400).json({ message: 'Invalid credentials' });
+        }
+        if (sec.passwordLimit(req, name)) {
+            return res.status(429).json({ message: 'Too many wrong passwords. Please try again after 15 minutes.' });
+        }
         const admin = await AdminLogin.findOne({ name });
         if (!admin) {
+            sec.passwordFailed(req, name);
             return res.status(400).json({ message: 'Invalid credentials' });
         }
 
         const isMatch = await bcrypt.compare(password, admin.password);
 
         if (!isMatch || admin.role !== role) {
+            sec.passwordFailed(req, name);
             return res.status(400).json({ message: 'Invalid credentials' });
         }
 
@@ -192,6 +205,7 @@ router.post('/adminlogin', async (req, res) => {
         // ✅ Update last login date
         admin.lastLogin = new Date();
         await admin.save();
+        sec.markPassword(admin.name); // the OTP step is now open for 10 minutes
 
         return res.status(200).json({
             message: 'Login successful',
@@ -245,7 +259,7 @@ router.post('/adminlogin', async (req, res) => {
 router.get('/get-all-admins', requireAdmin, async (req, res) => {
   try {
     const admins = await AdminLogin.find({}, '-password'); // exclude password
-    res.status(200).json({ data: admins });
+    res.status(200).json({ data: stripSecret(admins, isSuper(req)) }); // plain password only for super admins (16 Dec 2026)
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
@@ -293,7 +307,7 @@ router.get('/get-admin-logs', requireAdmin, async (req, res) => {
     const { page = 1, limit = 10 } = req.query; // Set default page and limit
 
     try {
-        const logs = await AdminLogin.find()
+        const logs = await AdminLogin.find({}, '-password -plainPassword -otp -otpExpiry -otpExpires -aadhaarNumber') // never secrets (16 Dec 2026)
             .skip((page - 1) * limit)  // Skip the appropriate number of records based on the page
             .limit(Number(limit))  // Limit the number of records returned
             .sort({ date: -1 }); // Sort logs by date in descending order (latest first)
@@ -315,7 +329,7 @@ router.get('/get-admin-logs', requireAdmin, async (req, res) => {
 });
 
 
-router.post('/admin-create', requireAdmin, async (req, res) => {
+router.post('/admin-create', sec.requireTop, async (req, res) => {
     const newUser = new AdminLogin({
         name: req.body.name,
         address: req.body.address,
@@ -332,13 +346,13 @@ router.post('/admin-create', requireAdmin, async (req, res) => {
 
     try {
         const savedUser = await newUser.save();
-        res.status(201).json(savedUser);
+        res.status(201).json(stripSecret(savedUser, true));
     } catch (err) {
         res.status(400).json({ message: err.message });
     }
 });
 
-router.post('/admin-creates', requireAdmin, async (req, res) => {
+router.post('/admin-creates', sec.requireTop, async (req, res) => {
   try {
     const newUser = new AdminLogin({
       name: req.body.name,
@@ -356,7 +370,7 @@ router.post('/admin-creates', requireAdmin, async (req, res) => {
     });
 
     const savedUser = await newUser.save();
-    res.status(201).json(savedUser);
+    res.status(201).json(stripSecret(savedUser, true));
   } catch (err) {
     res.status(400).json({ message: err.message });
   }
@@ -382,6 +396,11 @@ router.get('/admin-all', async (req, res) => {
             return res.json(users);
         }
         const users = await AdminLogin.find();
+        // An admin token: no password hash, plain password only for super
+        // admins (16 Dec 2026). Internal loopback calls keep the full record.
+        const m = String(req.headers.authorization || '').match(/Bearer\s+([^\s,]+)/i);
+        const p = m ? verifyAdminTokenString(m[1]) : null;
+        if (p) return res.json(stripSecret(users, /^super/i.test(String(p.role || ''))));
         res.json(users);
     } catch (err) {
         res.status(500).json({ message: err.message });
@@ -390,7 +409,7 @@ router.get('/admin-all', async (req, res) => {
 
 
 // ✅ Update Admin
-router.post('/admin-updates/:id', requireAdmin, async (req, res) => {
+router.post('/admin-updates/:id', sec.requireTop, async (req, res) => {
   try {
     const user = await AdminLogin.findById(req.params.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
@@ -412,7 +431,7 @@ router.post('/admin-updates/:id', requireAdmin, async (req, res) => {
     }
 
     const updated = await user.save();
-    res.status(200).json({ message: 'User updated', data: updated });
+    res.status(200).json({ message: 'User updated', data: stripSecret(updated, true) });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
   }
@@ -424,7 +443,7 @@ router.get('/admin/:id', requireAdmin, async (req, res) => {
     const user = await AdminLogin.findById(req.params.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    res.json(user); // will include plainPassword
+    res.json(stripSecret(user, isSuper(req))); // plain password only for super admins (16 Dec 2026)
   } catch (err) {
     res.status(500).json({ message: 'Error', error: err.message });
   }
@@ -451,7 +470,7 @@ router.get('/admin-lists', requireAdmin, async (req, res) => {
     // Fetch all admin records
     const admins = await AdminLogin.find({}); // No field filter — get everything
 
-    res.status(200).json({ data: admins });
+    res.status(200).json({ data: stripSecret(admins, isSuper(req)) }); // plain password only for super admins (16 Dec 2026)
   } catch (err) {
     console.error("❌ Fetch error:", err);
     res.status(500).json({ message: 'Server error', error: err.message });
@@ -515,7 +534,7 @@ router.get('/admin-lists', requireAdmin, async (req, res) => {
 
 
 // ✅ PATCH: Update Admin by ID
-router.post('/admin-update/:id', requireAdmin, async (req, res) => {
+router.post('/admin-update/:id', sec.requireTop, async (req, res) => {
   try {
     const user = await AdminLogin.findById(req.params.id);
     if (!user) {
@@ -534,16 +553,17 @@ router.post('/admin-update/:id', requireAdmin, async (req, res) => {
       }
     });
 
-    // ✅ Handle password update with hashing
-    if (req.body.password != null) {
-      const hashedPassword = await bcrypt.hash(req.body.password, 10);
-      user.password = hashedPassword;
+    // ✅ Password update: the model's pre('save') hashes it (hashing here too
+    // stored a hash of a hash, so the new password never worked - 16 Dec 2026).
+    if (req.body.password != null && req.body.password !== '') {
+      user.password = String(req.body.password);
+      user.plainPassword = String(req.body.password);
     }
 
     const updatedUser = await user.save();
     res.status(200).json({
       message: 'User updated successfully',
-      data: updatedUser
+      data: stripSecret(updatedUser, true)
     });
   } catch (err) {
     console.error('Update error:', err);
@@ -553,7 +573,7 @@ router.post('/admin-update/:id', requireAdmin, async (req, res) => {
 
 
 
-router.delete('/admin-delete/:id', requireAdmin, async (req, res) => {
+router.delete('/admin-delete/:id', sec.requireTop, async (req, res) => {
     try {
         const userId = req.params.id;
         
