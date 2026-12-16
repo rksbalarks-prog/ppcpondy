@@ -289,7 +289,7 @@ app.post('/PPC/send-otp', async (req, res) => {
       result: {
         // messageId: result.MessageId, // ❌ AWS SNS result — not working, commented out.
         messageId: smsResult.message, // ✅ SMS IDEA result
-        otp: process.env.NODE_ENV === 'development' ? otp : undefined
+        // otp echo removed 16 Dec 2026: live runs NODE_ENV=development, so the reply carried the code
       }
     });
   } catch (error) {

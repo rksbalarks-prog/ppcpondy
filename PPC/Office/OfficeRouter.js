@@ -2,6 +2,7 @@ const express = require('express');
 const OfficeModel = require('../Office/OfficeModel');
 
 const router = express.Router();
+const { requireTop } = require('../utils/adminSecure'); // super admin only (16 Dec 2026)
 
 // Route to fetch all office details
 router.get('/office-all', async (req, res) => {
@@ -14,7 +15,7 @@ router.get('/office-all', async (req, res) => {
 });
 
 // Route to create a new office
-router.post('/office-create', async (req, res) => {
+router.post('/office-create', requireTop, async (req, res) => {
   try {
     const { officeName, landLine, address, mobile } = req.body;
     const newOffice = new OfficeModel({ officeName, landLine, address, mobile });
@@ -26,7 +27,7 @@ router.post('/office-create', async (req, res) => {
 });
 
 // Route to update an office by ID
-router.put('/office-update/:id', async (req, res) => {
+router.put('/office-update/:id', requireTop, async (req, res) => {
   try {
     const { officeName, landLine, address, mobile } = req.body;
     const updatedOffice = await OfficeModel.findByIdAndUpdate(
@@ -44,7 +45,7 @@ router.put('/office-update/:id', async (req, res) => {
 });
 
 // Route to delete an office by ID
-router.delete('/office-delete/:id', async (req, res) => {
+router.delete('/office-delete/:id', requireTop, async (req, res) => {
   try {
     const deletedOffice = await OfficeModel.findByIdAndDelete(req.params.id);
     if (!deletedOffice) {

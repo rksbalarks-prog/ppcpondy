@@ -1,6 +1,7 @@
 // routes/rolePermissions.js
 const express = require('express');
 const router = express.Router();
+const { requireTop } = require('../utils/adminSecure'); // super admin only (16 Dec 2026)
 const RolePermission = require('../AdminRolls/AdminRollModel');
 
 //  -- GET: Fetch all role permissions -------------------------------------------
@@ -29,7 +30,7 @@ router.get('/get-role-permissions/:role', async (req, res) => {
  
 // -- POST: Create or update role permissions (upsert) -------------------------
 //   Body: { role: "manager", viewedFiles: ["Statistics", "Login Report", ...] }
-router.post('/update-role-permissions', async (req, res) => {
+router.post('/update-role-permissions', requireTop, async (req, res) => {
   try {
     const { role, viewedFiles } = req.body;
  
@@ -54,7 +55,7 @@ router.post('/update-role-permissions', async (req, res) => {
  
 // -- POST: Bulk update multiple roles at once ----------------------------------
 //   Body: [{ role: "admin", viewedFiles: [...] }, { role: "manager", viewedFiles: [...] }]
-router.post('/bulk-update-role-permissions', async (req, res) => {
+router.post('/bulk-update-role-permissions', requireTop, async (req, res) => {
   try {
     const updates = req.body; // array of { role, viewedFiles }
  
@@ -79,7 +80,7 @@ router.post('/bulk-update-role-permissions', async (req, res) => {
 });
  
 // -- DELETE: Remove a role's permissions entry ---------------------------------
-router.delete('/delete-role-permissions/:role', async (req, res) => {
+router.delete('/delete-role-permissions/:role', requireTop, async (req, res) => {
   try {
     const { role } = req.params;
     const deleted = await RolePermission.findOneAndDelete({ role });

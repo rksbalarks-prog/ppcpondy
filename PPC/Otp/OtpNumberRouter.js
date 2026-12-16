@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { requireTop } = require('../utils/adminSecure'); // super admin only (16 Dec 2026)
 const OtpNumber = require('./OtpNumberModel');
 const officeMobileMap = require('../utils/officeMobileMap');
 
@@ -36,7 +37,7 @@ router.get('/otp-numbers', async (req, res) => {
 });
 
 // Create a new OTP recipient.
-router.post('/otp-number-create', async (req, res) => {
+router.post('/otp-number-create', requireTop, async (req, res) => {
   try {
     const { officeName = 'ADMIN', mobile, label = '', active = true } = req.body;
 
@@ -62,7 +63,7 @@ router.post('/otp-number-create', async (req, res) => {
 });
 
 // Update an OTP recipient (mobile / label / active / office).
-router.put('/otp-number-update/:id', async (req, res) => {
+router.put('/otp-number-update/:id', requireTop, async (req, res) => {
   try {
     const { mobile, label, active, officeName } = req.body;
     const doc = await OtpNumber.findById(req.params.id);
@@ -102,7 +103,7 @@ router.put('/otp-number-update/:id', async (req, res) => {
 });
 
 // Delete an OTP recipient.
-router.delete('/otp-number-delete/:id', async (req, res) => {
+router.delete('/otp-number-delete/:id', requireTop, async (req, res) => {
   try {
     const deleted = await OtpNumber.findByIdAndDelete(req.params.id);
     if (!deleted) return res.status(404).json({ message: 'OTP number not found' });
