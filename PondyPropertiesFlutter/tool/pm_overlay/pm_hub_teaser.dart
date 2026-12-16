@@ -5,7 +5,9 @@
 // (components/home_intro.dart): frosted glass rising from the bottom, swipeable
 // profile cards going up and down. Card drawn after the owner's mockup (16 Dec
 // 2026): photo with Verified + share, "Groom, 36" + PM ID, Education |
-// Occupation, swipe hint, Interest / View Porutham, View; Register free under
+// Occupation, then Height / Religion / Mother tongue / Location tiles (the
+// owner swapped the Interest / Porutham / View buttons for these), swipe
+// hint; Register free under
 // the cards; a plain round X, no title bar. It closes by itself after [life],
 // or on the X / Back / a tap on the glass, and the register page is there.
 //
@@ -493,6 +495,22 @@ class _TeaserCard extends StatelessWidget {
     return t;
   }
 
+  /// 5 ft 6 in, from the centimetres the profile keeps.
+  String _height() {
+    if (rec.height < 100) return 'Not Specified';
+    final inches = (rec.height / 2.54).round();
+    return '${inches ~/ 12} ft ${inches % 12} in';
+  }
+
+  /// City, state - whichever are there.
+  String _location() {
+    final parts = [rec.city, rec.state]
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty && !RegExp(r'^\d+$').hasMatch(s))
+        .toList();
+    return parts.isEmpty ? 'Not Specified' : parts.join(', ');
+  }
+
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -556,6 +574,54 @@ class _TeaserCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _Fact(
+                        icon: Icons.height_rounded,
+                        tint: const Color(0xFF0D9488),
+                        wash: const Color(0xFFE6F6F4),
+                        label: 'Height',
+                        value: _height(),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _Fact(
+                        icon: Icons.spa_rounded,
+                        tint: const Color(0xFFEA580C),
+                        wash: const Color(0xFFFFEFE5),
+                        label: 'Religion',
+                        value: _show(rec.religion),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _Fact(
+                        icon: Icons.translate_rounded,
+                        tint: const Color(0xFFDB2777),
+                        wash: const Color(0xFFFDECF4),
+                        label: 'Mother tongue',
+                        value: _show(rec.tounge),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _Fact(
+                        icon: Icons.location_on_rounded,
+                        tint: const Color(0xFF16A34A),
+                        wash: const Color(0xFFE8F7EE),
+                        label: 'Location',
+                        value: _location(),
+                      ),
+                    ),
+                  ],
+                ),
                 if (roomy) ...[
                   const SizedBox(height: 12),
                   Container(
@@ -590,41 +656,6 @@ class _TeaserCard extends StatelessWidget {
                     ),
                   ),
                 ],
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _OutlineButton(
-                        icon: Icons.favorite_border_rounded,
-                        label: 'Interest',
-                        fg: const Color(0xFFE11D48),
-                        bg: const Color(0xFFFFF1F3),
-                        border: const Color(0xFFF9A8B8),
-                        onTap: onOpen,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _OutlineButton(
-                        icon: Icons.auto_awesome_rounded,
-                        label: 'View Porutham',
-                        fg: const Color(0xFF7A5A12),
-                        iconColor: const Color(0xFFB7791F),
-                        bg: const Color(0xFFFDF6E3),
-                        border: const Color(0xFFF1D58A),
-                        onTap: onOpen,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                _GreenButton(
-                  icon: Icons.visibility_outlined,
-                  label: 'View',
-                  height: 52,
-                  radius: 16,
-                  onTap: onOpen,
-                ),
               ],
             );
           },
@@ -858,65 +889,72 @@ class _Info extends StatelessWidget {
   }
 }
 
-/// Interest / View Porutham: pale fill, coloured border, icon + word.
-class _OutlineButton extends StatelessWidget {
-  const _OutlineButton({
+/// One detail on a soft tile: a small icon disc, the label, the value.
+class _Fact extends StatelessWidget {
+  const _Fact({
     required this.icon,
+    required this.tint,
+    required this.wash,
     required this.label,
-    required this.fg,
-    required this.bg,
-    required this.border,
-    required this.onTap,
-    this.iconColor,
+    required this.value,
   });
 
   final IconData icon;
+  final Color tint;
+  final Color wash;
   final String label;
-  final Color fg;
-  final Color bg;
-  final Color border;
-  final Color? iconColor;
-  final VoidCallback onTap;
+  final String value;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: bg,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: border, width: 1.2),
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFEEF2F6)),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: 50,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 22, color: iconColor ?? fg),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(color: wash, shape: BoxShape.circle),
+            child: Icon(icon, size: 18, color: tint),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
+                  style: const TextStyle(fontSize: 12, color: _K.muted),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: fg,
+                    color: _K.ink,
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
 
-/// The green buttons (View, Register free): icon, words, an arrow at the end.
+/// The green Register free button: icon, words, an arrow at the end.
 class _GreenButton extends StatelessWidget {
   const _GreenButton({
     super.key,
