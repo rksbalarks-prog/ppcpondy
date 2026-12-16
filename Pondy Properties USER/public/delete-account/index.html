@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Delete Your Account — Pondy Properties</title>
+  <meta name="description" content="Delete your Pondy Properties account and the data linked to it." />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" href="/favicon.ico" />
+  <!-- Static page, outside the React build (16 Dec 2026). Google Play "Delete account" URL.
+       Number proven with this site's private OTP (/hub/otp/*), then POST /user/self-delete. -->
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #f8fafc; color: #0f172a; }
+    .wrap { max-width: 640px; margin: 0 auto; padding: 28px 18px 60px; }
+    .brand { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 18px; text-decoration: none; color: #0f172a; font-weight: 800; font-size: 18px; }
+    .brand img { width: 36px; height: 36px; border-radius: 8px; object-fit: contain; }
+    .card { background: #fff; border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,.08); padding: 28px 24px; }
+    .badge { width: 52px; height: 52px; border-radius: 50%; background: #fef2f2; border: 2px solid #fecaca; display: flex; align-items: center; justify-content: center; font-size: 24px; margin: 0 auto 14px; }
+    h1 { font-size: 22px; font-weight: 800; text-align: center; margin: 0 0 6px; text-wrap: balance; }
+    .sub { text-align: center; color: #64748b; font-size: 14px; margin: 0 0 22px; }
+    h2 { font-size: 16px; margin: 26px 0 8px; }
+    p, li { font-size: 14px; color: #334155; line-height: 1.7; }
+    label.f { display: block; font-size: 12px; font-weight: 700; color: #374151; margin-bottom: 6px; text-transform: uppercase; letter-spacing: .4px; }
+    .row { display: flex; gap: 8px; margin-bottom: 14px; }
+    .prefix { padding: 12px; background: #f8fafc; border: 1.5px solid #e5e7eb; border-radius: 8px; font-size: 16px; }
+    input[type=tel], textarea { flex: 1; width: 100%; padding: 12px 14px; border: 1.5px solid #e5e7eb; border-radius: 8px; font-size: 16px; outline: none; font-family: inherit; }
+    input[type=tel]:focus, textarea:focus { border-color: #004E9D; }
+    textarea { resize: vertical; min-height: 76px; margin-bottom: 14px; }
+    .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: #334155; margin-bottom: 16px; cursor: pointer; }
+    .check input { margin-top: 4px; width: 18px; height: 18px; flex: none; }
+    button { width: 100%; padding: 13px; border: none; border-radius: 8px; font-size: 15px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+    .primary { background: #004E9D; color: #fff; }
+    .danger { background: #dc2626; color: #fff; }
+    button:disabled { opacity: .5; cursor: default; }
+    .msg { border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 16px; }
+    .err { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; }
+    .ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #047857; }
+    .muted { color: #64748b; font-size: 13px; }
+    .center { text-align: center; }
+    .who { background: #f1f5f9; border-radius: 8px; padding: 10px 14px; font-size: 14px; margin-bottom: 14px; }
+    a { color: #004E9D; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/logo192.png" alt="" />Pondy Properties</a>
+    <div class="card">
+      <div class="badge" aria-hidden="true">🗑️</div>
+      <h1>Delete your Pondy Properties account</h1>
+      <p class="sub">For the Pondy Properties app (Google Play: <b>com.apps.ppcpondy</b>) and the pondyproperty.com website.</p>
+
+      <div id="msg" role="status" aria-live="polite"></div>
+
+      <!-- Step 1: number -->
+      <form id="step1" novalidate>
+        <label class="f" for="phone">Registered mobile number</label>
+        <div class="row">
+          <span class="prefix">+91</span>
+          <input id="phone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit number" autocomplete="tel-national" />
+        </div>
+        <button type="submit" class="primary" id="send">Send OTP</button>
+      </form>
+
+      <!-- Step 2: OTP -->
+      <form id="step2" class="hidden" novalidate>
+        <label class="f" for="otp">OTP sent to <span id="ph2"></span></label>
+        <div class="row">
+          <input id="otp" type="tel" inputmode="numeric" maxlength="6" placeholder="6-digit OTP" autocomplete="one-time-code" />
+        </div>
+        <button type="submit" class="primary" id="verify">Verify OTP</button>
+        <p class="muted center" style="margin-top:12px">
+          <a href="#" id="resend">Resend OTP</a> <span id="wait"></span> · <a href="#" id="back">Change number</a>
+        </p>
+      </form>
+
+      <!-- Step 3: confirm -->
+      <form id="step3" class="hidden" novalidate>
+        <div class="who">Verified: <b id="ph3"></b></div>
+        <label class="f" for="reason">Why are you leaving? (optional)</label>
+        <textarea id="reason" maxlength="500"></textarea>
+        <label class="check"><input type="checkbox" id="sure" />
+          <span>I understand my account, listings and data will be deleted, and I cannot log in with this number again.</span></label>
+        <button type="submit" class="danger" id="del" disabled>Delete my account</button>
+      </form>
+
+      <!-- Done -->
+      <div id="done" class="hidden center">
+        <p><b>Your Pondy Properties account has been deleted.</b></p>
+        <p class="muted">Thank you for using Pondy Properties.</p>
+        <p><a href="/">Go to the home page</a></p>
+      </div>
+
+      <h2>How to delete your account</h2>
+      <ol>
+        <li>Enter the mobile number you use to log in to Pondy Properties.</li>
+        <li>Enter the OTP we send to that number.</li>
+        <li>Tick the box and tap <b>Delete my account</b>.</li>
+      </ol>
+
+      <h2>What is deleted</h2>
+      <ul>
+        <li>Your account and profile (name, mobile number, email, address)</li>
+        <li>Property listings (with their photos) and buyer requirements you posted</li>
+        <li>Your favourites, contact requests, viewed properties and notifications</li>
+        <li>Messages you exchanged with the in-app assistant, and your app notification tokens</li>
+      </ul>
+      <p class="muted">Your account is closed and your listings are taken off the site as soon as you confirm. Remaining copies are permanently erased within 30 days.</p>
+
+      <h2>What is kept</h2>
+      <ul>
+        <li>Payment and invoice records, kept for up to 8 years where Indian tax and accounting law requires</li>
+        <li>Records we must keep to resolve disputes, prevent fraud or follow legal requests</li>
+      </ul>
+
+      <h2>Can't receive the OTP?</h2>
+      <p>Email <a href="mailto:info.ppc@gmail.com?subject=Account%20deletion%20request">info.ppc@gmail.com</a> or call
+        <a href="tel:+918300622013">+91 83006 22013</a> from your registered number and we will delete your account for you.</p>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var API = '/PPC/PPC';
+      var $ = function (id) { return document.getElementById(id); };
+      var phoneEl = $('phone'), otpEl = $('otp'), msg = $('msg');
+      var phone = '', ticket = '', waitTimer = null;
+
+      function showMsg(text, kind) {
+        msg.innerHTML = '';
+        if (!text) return;
+        var d = document.createElement('div');
+        d.className = 'msg ' + (kind || 'err');
+        d.textContent = text;
+        msg.appendChild(d);
+      }
+      function show(id) {
+        ['step1', 'step2', 'step3', 'done'].forEach(function (s) { $(s).classList.toggle('hidden', s !== id); });
+      }
+      function post(path, body) {
+        return fetch(API + path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, d: d || {} }; });
+        });
+      }
+      function busy(btn, on, text) { btn.disabled = on; if (text) btn.textContent = text; }
+      function startWait() {
+        var left = 30;
+        $('resend').classList.add('hidden');
+        clearInterval(waitTimer);
+        $('wait').textContent = '(resend in ' + left + 's)';
+        waitTimer = setInterval(function () {
+          left -= 1;
+          if (left <= 0) { clearInterval(waitTimer); $('wait').textContent = ''; $('resend').classList.remove('hidden'); }
+          else $('wait').textContent = '(resend in ' + left + 's)';
+        }, 1000);
+      }
+
+      phoneEl.addEventListener('input', function () { phoneEl.value = phoneEl.value.replace(/\D/g, '').slice(0, 10); });
+      otpEl.addEventListener('input', function () { otpEl.value = otpEl.value.replace(/\D/g, '').slice(0, 6); });
+      $('sure').addEventListener('change', function () { $('del').disabled = !this.checked; });
+
+      function sendOtp(btn) {
+        showMsg('');
+        if (btn) busy(btn, true, 'Sending…');
+        return post('/hub/otp/send', { phoneNumber: phone, loginMode: 'web', version: 'delete-account' })
+          .then(function (res) {
+            if (res.ok) {
+              show('step2');
+              $('ph2').textContent = '+91 ' + phone;
+              otpEl.value = '';
+              otpEl.focus();
+              startWait();
+              showMsg('We sent an OTP to +91 ' + phone + '.', 'ok');
+            } else if (res.status === 403 && /deleted/i.test(res.d.error || '')) {
+              showMsg('The account for this number is already deleted.');
+            } else if (res.status === 403) {
+              showMsg('This number cannot be used here. Please contact us using the details below.');
+            } else {
+              showMsg(res.d.error || 'Could not send the OTP. Please try again.');
+            }
+          })
+          .catch(function () { showMsg('Network error. Please try again.'); })
+          .then(function () { if (btn) busy(btn, false, 'Send OTP'); });
+      }
+
+      $('step1').addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (phoneEl.value.length !== 10) { showMsg('Enter a valid 10-digit mobile number.'); return; }
+        phone = phoneEl.value;
+        sendOtp($('send'));
+      });
+      $('resend').addEventListener('click', function (e) { e.preventDefault(); sendOtp(null); });
+      $('back').addEventListener('click', function (e) { e.preventDefault(); clearInterval(waitTimer); showMsg(''); show('step1'); phoneEl.focus(); });
+
+      $('step2').addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (otpEl.value.length !== 6) { showMsg('Enter the 6-digit OTP sent to your mobile number.'); return; }
+        var btn = $('verify');
+        busy(btn, true, 'Checking…');
+        showMsg('');
+        post('/hub/otp/verify', { phoneNumber: phone, otp: otpEl.value })
+          .then(function (res) {
+            if (res.ok && res.d.hubTicket) {
+              ticket = res.d.hubTicket;
+              clearInterval(waitTimer);
+              $('ph3').textContent = '+91 ' + phone;
+              show('step3');
+            } else if (res.ok) {
+              showMsg('Verification is not available right now. Please contact us using the details below.');
+            } else {
+              showMsg(res.d.error || 'Invalid OTP. Please try again.');
+            }
+          })
+          .catch(function () { showMsg('Network error. Please try again.'); })
+          .then(function () { busy(btn, false, 'Verify OTP'); });
+      });
+
+      $('step3').addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!$('sure').checked) return;
+        var btn = $('del');
+        busy(btn, true, 'Deleting…');
+        showMsg('');
+        post('/user/self-delete', { hubTicket: ticket, reason: $('reason').value.trim() || 'Deleted by user from pondyproperty.com/delete-account' })
+          .then(function (res) {
+            if (res.ok) {
+              try {
+                var stored = (localStorage.getItem('phoneNumber') || '').replace(/\D/g, '').slice(-10);
+                if (stored === phone) { localStorage.removeItem('phoneNumber'); localStorage.removeItem('countryCode'); }
+              } catch (err) { /* storage blocked */ }
+              showMsg('');
+              show('done');
+            } else if (res.status === 401) {
+              showMsg('Your OTP check has expired. Please verify your number again.');
+              show('step1');
+              busy(btn, false, 'Delete my account');
+            } else {
+              showMsg(res.d.message || 'Could not delete your account right now. Please try again.');
+              busy(btn, false, 'Delete my account');
+            }
+          })
+          .catch(function () {
+            showMsg('Network error. Please try again.');
+            busy(btn, false, 'Delete my account');
+          });
+      });
+    })();
+  </script>
+</body>
+</html>
