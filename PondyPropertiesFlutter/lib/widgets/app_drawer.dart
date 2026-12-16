@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../core/config.dart';
 import '../core/theme.dart';
 import '../routes.dart';
+import '../screens/account/delete_account_screen.dart';
 import '../state/session_provider.dart';
 import 'common.dart';
 
@@ -85,6 +86,21 @@ class AppDrawer extends StatelessWidget {
                     () => Navigator.pushNamed(context, AppRoutes.ourSupport)),
                 const Divider(height: 20),
                 _item(context, Icons.logout, 'Logout', () => _logout(context)),
+                // Google Play account deletion (16 Dec 2026): OTP, confirm, delete.
+                ListTile(
+                  dense: true,
+                  visualDensity: const VisualDensity(vertical: -1),
+                  leading: Icon(Icons.delete_forever_outlined,
+                      size: 20, color: Colors.red.shade700),
+                  title: Text('Delete Account',
+                      style: TextStyle(fontSize: 14, color: Colors.red.shade700)),
+                  onTap: () {
+                    final navigator = Navigator.of(context);
+                    navigator.pop();
+                    navigator.push(MaterialPageRoute(
+                        builder: (_) => const DeleteAccountScreen()));
+                  },
+                ),
               ],
             ),
           ),

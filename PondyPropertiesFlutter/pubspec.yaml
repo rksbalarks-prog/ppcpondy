@@ -1,7 +1,7 @@
 name: pondy_properties
 description: "Pondy Properties — Flutter user app (same API / DB as the React web app)."
 publish_to: 'none'
-version: 1.0.0+38
+version: 1.0.1+39
 
 environment:
   sdk: ^3.12.2

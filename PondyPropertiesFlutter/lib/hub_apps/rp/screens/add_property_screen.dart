@@ -567,7 +567,7 @@ class _AddPropertyScreenState extends State<AddPropertyScreen> {
           onTap: _pickVideo,
           circleIcon: false,
           icon: Icons.movie_creation,
-          label: 'Upload Property Video (Auto-compressed to ~200KB)',
+          label: 'Upload Property Video (any video, original quality)',
         ),
         if (_video != null) ...[
           const SizedBox(height: 12),

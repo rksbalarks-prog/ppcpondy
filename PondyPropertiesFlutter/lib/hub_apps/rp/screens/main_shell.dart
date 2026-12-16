@@ -25,6 +25,7 @@ import 'all_property_screen.dart';
 import 'more_screen.dart';
 import 'my_property_screen.dart';
 import 'placeholder_screen.dart';
+import 'property_videos_screen.dart';
 import 'side_menu_screen.dart';
 import 'tenant_list_screen.dart';
 
@@ -197,6 +198,8 @@ class _MainShellState extends State<MainShell> {
         return const MoreScreen();
       case 'topMyProperty':
         return const MyPropertyScreen(showAppBar: false);
+      case 'topPropertyVideo':
+        return const PropertyVideosScreen();
       case 'topMBuyerList':
         return const TenantListScreen(showAppBar: false);
       case 'topOwnerMenu':

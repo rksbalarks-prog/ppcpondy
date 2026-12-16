@@ -114,6 +114,86 @@ const Map<String, Map<String, String>> kStrings = {
     'en': 'Are you sure you want to logout?',
     'ta': 'கணக்கிலிருந்து வெளியேற விரும்புகிறீர்களா?'
   },
+  'drawer.deleteAccount': {'en': 'Delete Account', 'ta': 'கணக்கை நீக்கு'},
+
+  // ── Delete account (screens/delete_account_screen.dart, 16 Dec 2026) ───
+  'del.title': {'en': 'Delete Account', 'ta': 'கணக்கை நீக்கு'},
+  'del.heading': {
+    'en': 'Delete your Rent Pondy account',
+    'ta': 'உங்கள் Rent Pondy கணக்கை நீக்கவும்'
+  },
+  'del.account': {'en': 'Account', 'ta': 'கணக்கு'},
+  'del.whatDeleted': {'en': 'What is deleted', 'ta': 'என்ன நீக்கப்படும்'},
+  'del.d1': {
+    'en': 'Your account and profile (name, mobile number, email, address)',
+    'ta': 'உங்கள் கணக்கு மற்றும் சுயவிவரம் (பெயர், மொபைல் எண், மின்னஞ்சல், முகவரி)'
+  },
+  'del.d2': {
+    'en': 'Rental properties you listed and tenant requirements you posted',
+    'ta': 'நீங்கள் பதிவிட்ட வாடகை சொத்துகள் மற்றும் வாடகைதாரர் தேவைகள்'
+  },
+  'del.d3': {
+    'en': 'Your favourites, contact requests, viewed properties and notifications',
+    'ta': 'உங்கள் விருப்பங்கள், தொடர்பு கோரிக்கைகள், பார்த்த சொத்துகள் மற்றும் அறிவிப்புகள்'
+  },
+  'del.d4': {
+    'en': 'Assistant chat messages and app notification tokens',
+    'ta': 'உதவியாளர் உரையாடல்கள் மற்றும் செயலி அறிவிப்பு டோக்கன்கள்'
+  },
+  'del.whatKept': {'en': 'What is kept', 'ta': 'என்ன வைத்திருக்கப்படும்'},
+  'del.k1': {
+    'en': 'Payment and invoice records, kept for up to 8 years where Indian tax law requires',
+    'ta': 'பணம் செலுத்திய மற்றும் விலைப்பட்டியல் பதிவுகள், இந்திய வரிச் சட்டப்படி 8 ஆண்டுகள் வரை'
+  },
+  'del.otpIntro': {
+    'en': 'To confirm it is you, we will send an OTP to',
+    'ta': 'நீங்கள் தான் என்பதை உறுதிசெய்ய, இந்த எண்ணுக்கு OTP அனுப்புவோம்'
+  },
+  'del.sendOtp': {'en': 'Send OTP', 'ta': 'OTP அனுப்பு'},
+  'del.otpSentTo': {
+    'en': 'Enter the OTP sent to',
+    'ta': 'இந்த எண்ணுக்கு அனுப்பிய OTP-ஐ உள்ளிடவும்'
+  },
+  'del.otpHint': {'en': '6-digit OTP', 'ta': '6 இலக்க OTP'},
+  'del.verify': {'en': 'Verify OTP', 'ta': 'OTP சரிபார்'},
+  'del.resend': {'en': 'Resend OTP', 'ta': 'OTP மீண்டும் அனுப்பு'},
+  'del.resendIn': {'en': 'Resend in', 'ta': 'மீண்டும் அனுப்ப'},
+  'del.verified': {'en': 'Verified', 'ta': 'சரிபார்க்கப்பட்டது'},
+  'del.reason': {
+    'en': 'Why are you leaving? (optional)',
+    'ta': 'ஏன் வெளியேறுகிறீர்கள்? (விருப்பம்)'
+  },
+  'del.sure': {
+    'en': 'I understand my account, listings and data will be deleted, and I cannot log in with this number again.',
+    'ta': 'என் கணக்கு, பதிவுகள் மற்றும் தரவு நீக்கப்படும், இந்த எண்ணில் மீண்டும் உள்நுழைய முடியாது என்பதை புரிந்துகொள்கிறேன்.'
+  },
+  'del.button': {'en': 'Delete my account', 'ta': 'என் கணக்கை நீக்கு'},
+  'del.confirm': {
+    'en': 'This cannot be undone. Delete your account now?',
+    'ta': 'இதை மாற்ற முடியாது. இப்போதே கணக்கை நீக்கவா?'
+  },
+  'del.cancel': {'en': 'Cancel', 'ta': 'ரத்து'},
+  'del.done': {
+    'en': 'Your account has been deleted.',
+    'ta': 'உங்கள் கணக்கு நீக்கப்பட்டது.'
+  },
+  'del.otp6': {
+    'en': 'Enter the 6-digit OTP.',
+    'ta': '6 இலக்க OTP-ஐ உள்ளிடவும்.'
+  },
+  'del.expired': {
+    'en': 'Your OTP check has expired. Please verify again.',
+    'ta': 'OTP சரிபார்ப்பு காலாவதியானது. மீண்டும் சரிபார்க்கவும்.'
+  },
+  'del.foreign': {
+    'en': 'OTP deletion works for Indian numbers. Email us from your registered details and we will delete your account.',
+    'ta': 'OTP மூலம் நீக்குதல் இந்திய எண்களுக்கு மட்டும். பதிவு செய்த விவரங்களுடன் மின்னஞ்சல் அனுப்புங்கள், கணக்கை நீக்குவோம்.'
+  },
+  'del.email': {'en': 'Email us', 'ta': 'மின்னஞ்சல் அனுப்பு'},
+  'del.network': {
+    'en': 'Network error. Please try again.',
+    'ta': 'இணைய பிழை. மீண்டும் முயற்சிக்கவும்.'
+  },
 
   // ── Login screen ───────────────────────────────────────────────────────
   'login.welcomeBack': {'en': 'Welcome Back', 'ta': 'மீண்டும் வரவேற்கிறோம்'},
@@ -245,6 +325,8 @@ const Map<String, Map<String, String>> kStrings = {
 
   // ── Property detail ────────────────────────────────────────────────────
   'detail.title': {'en': 'Property Details', 'ta': 'சொத்து விவரங்கள்'},
+  'detail.video': {'en': 'Property Video', 'ta': 'சொத்து காணொளி'},
+  'detail.tapToPlay': {'en': 'Tap to play', 'ta': 'இயக்க தொடவும்'},
   'detail.favourite': {'en': 'Favourite', 'ta': 'பிடித்தவை'},
   'detail.report': {'en': 'Report', 'ta': 'புகார்'},
   'detail.overview': {'en': 'Overview', 'ta': 'கண்ணோட்டம்'},

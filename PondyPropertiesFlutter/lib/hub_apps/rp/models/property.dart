@@ -27,6 +27,9 @@ class Property {
   final int? views;
   final DateTime? createdAt;
   final List<String> photos;
+  /// Property video paths ("uploads/...mp4"). The backend stores `video`
+  /// as an array; very old rows may hold a single string.
+  final List<String> videos;
   // --- My Property (fetch-status-with-payment-rent) extras ---
   final String? nagar;
   final String? postedBy;
@@ -64,6 +67,7 @@ class Property {
     this.views,
     this.createdAt,
     this.photos = const [],
+    this.videos = const [],
     this.nagar,
     this.postedBy,
     this.displayStatus,
@@ -120,6 +124,12 @@ class Property {
       views: parseNum(json['views'])?.toInt(),
       createdAt: parseDate(json['createdAt']),
       photos: parsePhotos(json['photos']),
+      videos: (json['video'] is String
+              ? [json['video'] as String]
+              : parsePhotos(json['video']))
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList(),
       nagar: str(json['nagar']),
       postedBy: str(json['postedBy']),
       displayStatus: str(json['displayStatus']),
@@ -150,6 +160,9 @@ class Property {
     final s = v.toString().trim();
     return s.isEmpty ? null : s;
   }
+
+  /// Property videos as absolute URLs.
+  List<String> get videoUrls => videos.map(ApiConfig.photoUrl).toList();
 
   /// First photo as an absolute URL, or null when the property has no image.
   String? get firstPhotoUrl =>

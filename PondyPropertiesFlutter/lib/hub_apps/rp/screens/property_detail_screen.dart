@@ -16,6 +16,7 @@ import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../utils/formatters.dart';
 import '../widgets/insufficient_points_modal.dart';
+import '../widgets/property_video_player.dart';
 
 /// Single property detail page (`/detail/:rentId`) — a pixel-faithful port of
 /// the web app's Details.jsx: sticky #EFEFEF header, image Swiper with the
@@ -430,6 +431,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
                     padding: EdgeInsets.zero,
                     children: [
                       _gallery(),
+                      if (_p.videos.isNotEmpty) _videoSection(),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 10),
                         child: Column(
@@ -598,6 +600,36 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
                     strokeWidth: 2, color: Colors.white),
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  // ---- Property video (uploaded by the owner in the app or by admin) ----
+  Widget _videoSection() {
+    final urls = _p.videoUrls;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.videocam_rounded,
+                  color: AppColors.primary, size: 20),
+              const SizedBox(width: 6),
+              Text(context.tr('detail.video'),
+                  style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.black)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final u in urls) ...[
+            PropertyVideoPlayer(url: u, label: context.tr('detail.tapToPlay')),
+            const SizedBox(height: 8),
+          ],
         ],
       ),
     );

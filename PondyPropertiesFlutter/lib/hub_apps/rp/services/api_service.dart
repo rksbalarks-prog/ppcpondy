@@ -3,6 +3,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import '../config/api_config.dart';
 import '../models/app_notification.dart';
@@ -321,6 +322,58 @@ class ApiService {
       if (body is Map) return body['hubTicket'];
     } catch (_) {}
     return null;
+  }
+
+  // ── Delete account (screens/delete_account_screen.dart, 16 Dec 2026) ──
+  // The private OTP proves the number; its ticket (fresh, issued by this app)
+  // is the only thing POST /user/self-delete accepts. Never the old OTP.
+
+  /// POST /hub/otp/send for the account-deletion check.
+  Future<void> deleteAccountSendOtp(String phone10) async {
+    final res = await _client.post(
+      _uri('/hub/otp/send'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'phoneNumber': phone10,
+        'loginMode': 'app',
+        'version': 'delete-account',
+      }),
+    );
+    if (res.statusCode != 200) {
+      throw ApiException(_errorMessage(res.body, 'Could not send OTP'));
+    }
+  }
+
+  /// POST /hub/otp/verify -> the ticket that proves the number.
+  Future<String> deleteAccountVerifyOtp(String phone10, String otp) async {
+    final res = await _client.post(
+      _uri('/hub/otp/verify'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'phoneNumber': phone10, 'otp': otp}),
+    );
+    if (res.statusCode != 200) {
+      throw ApiException(_errorMessage(res.body, 'OTP verification failed'));
+    }
+    final body = jsonDecode(res.body);
+    final ticket = body is Map ? body['hubTicket'] : null;
+    if (ticket is! String || ticket.isEmpty) {
+      throw ApiException('Verification is not available right now.');
+    }
+    return ticket;
+  }
+
+  /// POST /user/self-delete. Throws [DeleteTicketExpired] when the ticket is
+  /// too old (verify again), [ApiException] for any other refusal.
+  Future<void> deleteAccount(String ticket, String reason) async {
+    final res = await _client.post(
+      _uri('/user/self-delete'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'hubTicket': ticket, 'reason': reason}),
+    );
+    if (res.statusCode == 401) throw DeleteTicketExpired();
+    if (res.statusCode != 200) {
+      throw ApiException(_errorMessage(res.body, 'Could not delete the account'));
+    }
   }
 
   /// GET /user/direct-verified-users-rent -> { users: [{ phone, directVerified }] }
@@ -1071,11 +1124,16 @@ class ApiService {
     fields.forEach((k, v) {
       if (v != null) request.fields[k] = '$v';
     });
+    // Send each file with its real type. Without one, `http` sends
+    // application/octet-stream and the server refused real videos/photos
+    // with "Only image/video files allowed!" (15 Dec 2026).
     for (final path in photoPaths) {
-      request.files.add(await http.MultipartFile.fromPath('photos', path));
+      request.files.add(await http.MultipartFile.fromPath('photos', path,
+          contentType: _mediaTypeFor(path, video: false)));
     }
     for (final path in videoPaths) {
-      request.files.add(await http.MultipartFile.fromPath('video', path));
+      request.files.add(await http.MultipartFile.fromPath('video', path,
+          contentType: _mediaTypeFor(path, video: true)));
     }
 
     final streamed = await _client.send(request);
@@ -1084,6 +1142,44 @@ class ApiService {
       throw ApiException(
           _errorMessage(res.body, 'Error saving property data.'));
     }
+  }
+
+  /// Content type from the file extension (photos default to JPEG, videos to
+  /// MP4 when the picker gave a path with no known extension).
+  static MediaType _mediaTypeFor(String path, {required bool video}) {
+    final dot = path.lastIndexOf('.');
+    final ext = dot < 0 ? '' : path.substring(dot + 1).toLowerCase();
+    const videoTypes = {
+      'mp4': 'video/mp4',
+      'm4v': 'video/x-m4v',
+      'mov': 'video/quicktime',
+      'webm': 'video/webm',
+      '3gp': 'video/3gpp',
+      '3gpp': 'video/3gpp',
+      'mkv': 'video/x-matroska',
+      'avi': 'video/x-msvideo',
+      'mpeg': 'video/mpeg',
+      'mpg': 'video/mpeg',
+      'ts': 'video/mp2t',
+      'wmv': 'video/x-ms-wmv',
+      'flv': 'video/x-flv',
+      'ogv': 'video/ogg',
+      'ogg': 'video/ogg',
+    };
+    const imageTypes = {
+      'jpg': 'image/jpeg',
+      'jpeg': 'image/jpeg',
+      'png': 'image/png',
+      'webp': 'image/webp',
+      'gif': 'image/gif',
+      'heic': 'image/heic',
+      'heif': 'image/heif',
+      'bmp': 'image/bmp',
+    };
+    final t = video
+        ? (videoTypes[ext] ?? 'video/mp4')
+        : (imageTypes[ext] ?? 'image/jpeg');
+    return MediaType.parse(t);
   }
 
   /// GET /get-location-applied-properties -> properties that have map
@@ -1482,3 +1578,6 @@ class ApiException implements Exception {
   @override
   String toString() => message;
 }
+
+/// POST /user/self-delete refused the ticket (older than 15 minutes).
+class DeleteTicketExpired implements Exception {}
