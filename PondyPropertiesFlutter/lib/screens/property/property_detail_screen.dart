@@ -1309,6 +1309,28 @@ Pondy Property Team'''));
             ],
           ),
 
+          // Area name with location icon
+          if (p.area != null && p.area!.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                const Icon(Icons.location_on, size: 16, color: Colors.grey),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    p.area!,
+                    style: const TextStyle(
+                      color: Colors.grey,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 8),
+
           // ₹ 45,00,000  [NEGOTIABLE]
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
