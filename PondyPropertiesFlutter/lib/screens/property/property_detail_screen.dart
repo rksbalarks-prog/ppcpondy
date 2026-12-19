@@ -1579,33 +1579,26 @@ Pondy Property Team'''));
             onTap: _revealContact,
             child: Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+              padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
               decoration: BoxDecoration(
                 gradient: _contactVisible
                     ? const LinearGradient(
-                        colors: [Color(0xFF4CAF50), Color(0xFF45a049)],
+                        colors: [Color(0xFF00C853), Color(0xFF00E676)],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       )
-                    : LinearGradient(
-                        colors: [
-                          AppColors.teal.withOpacity(0.1),
-                          AppColors.teal.withOpacity(0.05),
-                        ],
+                    : const LinearGradient(
+                        colors: [Color(0xFFFF6B35), Color(0xFFF7931E)],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
-                border: Border.all(
-                  color: _contactVisible ? Colors.green.shade700 : AppColors.teal,
-                  width: 2,
-                ),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                    color: (_contactVisible ? Colors.green : AppColors.teal)
-                        .withOpacity(0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 4),
+                    color: (_contactVisible ? const Color(0xFF00C853) : const Color(0xFFFF6B35))
+                        .withOpacity(0.4),
+                    blurRadius: 12,
+                    offset: const Offset(0, 6),
                   ),
                 ],
               ),
@@ -1613,20 +1606,18 @@ Pondy Property Team'''));
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(8),
+                    padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: _contactVisible
-                          ? Colors.white.withOpacity(0.2)
-                          : AppColors.teal.withOpacity(0.1),
+                      color: Colors.white.withOpacity(0.25),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
-                      _contactVisible ? Icons.check_circle : Icons.lock_open,
-                      size: 24,
-                      color: _contactVisible ? Colors.white : AppColors.teal,
+                      _contactVisible ? Icons.check_circle_rounded : Icons.lock_open_rounded,
+                      size: 26,
+                      color: Colors.white,
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1635,19 +1626,21 @@ Pondy Property Team'''));
                           _contactVisible
                               ? '✓ Contact Details Unlocked'
                               : 'View owner contact details',
-                          style: TextStyle(
-                            color: _contactVisible ? Colors.white : AppColors.teal,
+                          style: const TextStyle(
+                            color: Colors.white,
                             fontWeight: FontWeight.bold,
-                            fontSize: 15,
+                            fontSize: 16,
+                            letterSpacing: 0.3,
                           ),
                         ),
                         if (!_contactVisible) ...[
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 3),
                           Text(
                             'Tap to reveal owner contact',
                             style: TextStyle(
-                              color: AppColors.teal.withOpacity(0.7),
-                              fontSize: 11,
+                              color: Colors.white.withOpacity(0.9),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ],
@@ -1655,11 +1648,9 @@ Pondy Property Team'''));
                     ),
                   ),
                   Icon(
-                    _contactVisible ? Icons.visibility : Icons.visibility_off,
-                    size: 20,
-                    color: _contactVisible
-                        ? Colors.white.withOpacity(0.8)
-                        : AppColors.teal.withOpacity(0.6),
+                    _contactVisible ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+                    size: 22,
+                    color: Colors.white.withOpacity(0.9),
                   ),
                 ],
               ),
@@ -1667,7 +1658,8 @@ Pondy Property Team'''));
           ),
 
           if (_contactVisible) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
+            // Owner Info Grid (non-phone contacts)
             LayoutBuilder(
               builder: (context, constraints) {
                 final half = (constraints.maxWidth - 12) / 2;
@@ -1688,23 +1680,21 @@ Pondy Property Team'''));
                       width: constraints.maxWidth,
                       child: _contactRow(Icons.email_outlined, 'Email', p.email),
                     ),
-                    SizedBox(
-                      width: half,
-                      child: _contactRow(Icons.phone, 'Mobile', _contactNumber,
-                          onTap: _callOwner),
-                    ),
-                    SizedBox(
-                      width: half,
-                      child: _contactRow(Icons.phone_forwarded, 'Alternate Phone',
-                          p.alternatePhone,
-                          onTap: p.alternatePhone == null
-                              ? null
-                              : () => dialPhone(context, p.alternatePhone)),
-                    ),
                   ],
                 );
               },
             ),
+            const SizedBox(height: 12),
+            // Premium Pill-style Phone Numbers
+            if (_contactNumber != null)
+              _phonePill(_contactNumber!, 'Mobile', true, _callOwner),
+            if (p.alternatePhone != null && p.alternatePhone!.trim().isNotEmpty)
+              _phonePill(
+                p.alternatePhone!,
+                'Alternate Phone',
+                false,
+                () => dialPhone(context, p.alternatePhone),
+              ),
             // Property Location is gated behind the same reveal on the web.
             _locationRows(p),
             const SizedBox(height: 12),
@@ -1736,17 +1726,6 @@ Pondy Property Team'''));
                   ),
                   icon: const Icon(Icons.chat, color: Color(0xFF25D366)),
                 ),
-                if (_contactNumber != null)
-                  FilledButton.icon(
-                    onPressed: _callOwner,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.teal,
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6)),
-                    ),
-                    icon: const Icon(Icons.phone, size: 15),
-                    label: const Text('Call', style: TextStyle(fontSize: 13)),
-                  ),
               ],
             ),
           ],
@@ -1792,6 +1771,133 @@ Pondy Property Team'''));
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Premium pill-style phone number with integrated call button
+  Widget _phonePill(String number, String label, bool isPrimary, VoidCallback onCall) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              isPrimary 
+                ? const Color(0xFF667eea).withOpacity(0.15)
+                : const Color(0xFF06beb6).withOpacity(0.15),
+              isPrimary
+                ? const Color(0xFF764ba2).withOpacity(0.1)
+                : const Color(0xFF48b1bf).withOpacity(0.1),
+            ],
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+          ),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isPrimary
+                ? const Color(0xFF667eea).withOpacity(0.3)
+                : const Color(0xFF06beb6).withOpacity(0.3),
+            width: 1.5,
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: isPrimary
+                        ? [const Color(0xFF667eea), const Color(0xFF764ba2)]
+                        : [const Color(0xFF06beb6), const Color(0xFF48b1bf)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.phone_rounded,
+                  size: 18,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: isPrimary
+                            ? const Color(0xFF667eea)
+                            : const Color(0xFF06beb6),
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      number,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF2d3436),
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: onCall,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: isPrimary
+                          ? [const Color(0xFF667eea), const Color(0xFF764ba2)]
+                          : [const Color(0xFF06beb6), const Color(0xFF48b1bf)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: (isPrimary
+                                ? const Color(0xFF667eea)
+                                : const Color(0xFF06beb6))
+                            .withOpacity(0.4),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: const [
+                      Icon(Icons.call_rounded, size: 18, color: Colors.white),
+                      SizedBox(width: 6),
+                      Text(
+                        'Call',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
