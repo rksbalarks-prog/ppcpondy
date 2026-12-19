@@ -1572,35 +1572,94 @@ Pondy Property Team'''));
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SpecHeading('Contact Info',
-              padding: EdgeInsets.only(top: 14, bottom: 8)),
+              padding: EdgeInsets.only(top: 14, bottom: 12)),
 
-          // Outlined while hidden, solid teal once viewed — the web toggles
-          // this button's fill on `Viewed`.
+          // Premium gradient button design
           GestureDetector(
             onTap: _revealContact,
             child: Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
               decoration: BoxDecoration(
-                color: _contactVisible ? AppColors.teal : Colors.transparent,
-                border: Border.all(color: AppColors.teal),
-                borderRadius: BorderRadius.circular(4),
+                gradient: _contactVisible
+                    ? const LinearGradient(
+                        colors: [Color(0xFF4CAF50), Color(0xFF45a049)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      )
+                    : LinearGradient(
+                        colors: [
+                          AppColors.teal.withOpacity(0.1),
+                          AppColors.teal.withOpacity(0.05),
+                        ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                border: Border.all(
+                  color: _contactVisible ? Colors.green.shade700 : AppColors.teal,
+                  width: 2,
+                ),
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: [
+                  BoxShadow(
+                    color: (_contactVisible ? Colors.green : AppColors.teal)
+                        .withOpacity(0.3),
+                    blurRadius: 8,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    Icons.contact_phone_outlined,
-                    size: 20,
-                    color: _contactVisible ? Colors.white : AppColors.teal,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'View owner contact details',
-                    style: TextStyle(
-                      fontSize: 14,
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: _contactVisible
+                          ? Colors.white.withOpacity(0.2)
+                          : AppColors.teal.withOpacity(0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      _contactVisible ? Icons.check_circle : Icons.lock_open,
+                      size: 24,
                       color: _contactVisible ? Colors.white : AppColors.teal,
                     ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _contactVisible
+                              ? '✓ Contact Details Unlocked'
+                              : 'View owner contact details',
+                          style: TextStyle(
+                            color: _contactVisible ? Colors.white : AppColors.teal,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                        if (!_contactVisible) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            'Tap to reveal owner contact',
+                            style: TextStyle(
+                              color: AppColors.teal.withOpacity(0.7),
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    _contactVisible ? Icons.visibility : Icons.visibility_off,
+                    size: 20,
+                    color: _contactVisible
+                        ? Colors.white.withOpacity(0.8)
+                        : AppColors.teal.withOpacity(0.6),
                   ),
                 ],
               ),
