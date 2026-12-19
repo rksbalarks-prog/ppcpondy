@@ -1775,89 +1775,41 @@ Pondy Property Team'''));
     );
   }
 
-  /// Premium pill-style phone number with integrated call button
+  /// Premium pill-style phone number with entire card clickable
   Widget _phonePill(String number, String label, bool isPrimary, VoidCallback onCall) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              isPrimary 
-                ? const Color(0xFF667eea).withOpacity(0.15)
-                : const Color(0xFF06beb6).withOpacity(0.15),
-              isPrimary
-                ? const Color(0xFF764ba2).withOpacity(0.1)
-                : const Color(0xFF48b1bf).withOpacity(0.1),
-            ],
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
+      child: InkWell(
+        onTap: onCall,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                isPrimary 
+                  ? const Color(0xFF667eea).withOpacity(0.15)
+                  : const Color(0xFF06beb6).withOpacity(0.15),
+                isPrimary
+                  ? const Color(0xFF764ba2).withOpacity(0.1)
+                  : const Color(0xFF48b1bf).withOpacity(0.1),
+              ],
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isPrimary
+                  ? const Color(0xFF667eea).withOpacity(0.3)
+                  : const Color(0xFF06beb6).withOpacity(0.3),
+              width: 1.5,
+            ),
           ),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isPrimary
-                ? const Color(0xFF667eea).withOpacity(0.3)
-                : const Color(0xFF06beb6).withOpacity(0.3),
-            width: 1.5,
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: isPrimary
-                        ? [const Color(0xFF667eea), const Color(0xFF764ba2)]
-                        : [const Color(0xFF06beb6), const Color(0xFF48b1bf)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.phone_rounded,
-                  size: 18,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: isPrimary
-                            ? const Color(0xFF667eea)
-                            : const Color(0xFF06beb6),
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      number,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF2d3436),
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              InkWell(
-                onTap: onCall,
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: isPrimary
@@ -1866,36 +1818,45 @@ Pondy Property Team'''));
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: (isPrimary
-                                ? const Color(0xFF667eea)
-                                : const Color(0xFF06beb6))
-                            .withOpacity(0.4),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: const [
-                      Icon(Icons.call_rounded, size: 18, color: Colors.white),
-                      SizedBox(width: 6),
+                  child: const Icon(
+                    Icons.phone_rounded,
+                    size: 18,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        'Call',
+                        label,
                         style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: isPrimary
+                              ? const Color(0xFF667eea)
+                              : const Color(0xFF06beb6),
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        number,
+                        style: const TextStyle(
+                          fontSize: 16,
                           fontWeight: FontWeight.bold,
+                          color: Color(0xFF2d3436),
+                          letterSpacing: 0.5,
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
