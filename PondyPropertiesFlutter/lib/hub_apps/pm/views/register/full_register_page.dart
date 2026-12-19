@@ -1580,6 +1580,11 @@ class _FullRegisterPageState extends State<FullRegisterPage> with SafeSetState<F
   // =====================================================================
 
   Widget _box(RegState st, RegField f) {
+    // Hide email and age fields (user request 2026-12-19)
+    if (f.name == 'email' || f.type == 'age') {
+      return const SizedBox.shrink();
+    }
+    
     if (f.type == 'subh') {
       return Padding(
         padding: const EdgeInsets.fromLTRB(0, 20, 0, 6),
@@ -1778,11 +1783,8 @@ class _FullRegisterPageState extends State<FullRegisterPage> with SafeSetState<F
         );
       case 'mobile':
         if (st.mobileTyped && !st.made) return _mobileBox(st, f, bad);
-        return Row(children: [
-          Expanded(child: _readOnly('${st.countryCode} ${st.mobile}', filled: true)),
-          const SizedBox(width: 10),
-          _verifiedTag(),
-        ]);
+        // Hidden: mobile number display removed (user request 2026-12-19)
+        return const SizedBox.shrink();
       case 'abroad':
         return Material(
           color: st.abroad ? _soft.withValues(alpha: 0.6) : RegTokens.surface,
