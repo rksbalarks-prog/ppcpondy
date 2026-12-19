@@ -354,57 +354,73 @@ class SpecTile extends StatelessWidget {
     final isEmpty = value.trim().isEmpty || value.trim() == 'N/A';
     final shown = isEmpty ? 'N/A' : value;
 
-    return Container(
-      constraints: BoxConstraints(minHeight: fullWidth ? 0 : 58),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppColors.tileBg,
-        border: Border.all(color: AppColors.tileBorder),
-        borderRadius: BorderRadius.circular(10),
-      ),
+    // Match RP's simple, clean style without background boxes
+    if (fullWidth) {
+      // Description field - full width with text wrapping
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (icon != null) ...[
+              SizedBox(
+                width: 28,
+                height: 28,
+                child: Center(
+                  child: Icon(icon, size: 18, color: Colors.grey),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Expanded(
+              child: Text(
+                shown,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: isEmpty ? Colors.grey : Colors.grey.shade700,
+                  fontWeight: FontWeight.w600,
+                  fontStyle: isEmpty ? FontStyle.italic : FontStyle.normal,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Regular field - 2-column layout like RP
+    return SizedBox(
+      height: 55,
       child: Row(
-        crossAxisAlignment:
-            fullWidth ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
           if (icon != null) ...[
-            Container(
-              width: 34,
-              height: 34,
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                color: AppColors.tileIconBg,
-                shape: BoxShape.circle,
+            SizedBox(
+              width: 28,
+              height: 28,
+              child: Center(
+                child: Icon(icon, size: 18, color: Colors.grey),
               ),
-              child: Icon(icon, size: 16, color: AppColors.tealDark),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
           ],
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (!fullWidth) ...[
-                  Text(
-                    label.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 0.5,
-                      color: AppColors.labelMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                ],
+                Text(
+                  label,
+                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                ),
                 Text(
                   shown,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
+                    color: isEmpty ? Colors.grey : Colors.grey.shade700,
                     fontWeight: FontWeight.w600,
-                    height: 1.35,
-                    color: isEmpty ? AppColors.valueEmpty : AppColors.ink,
                     fontStyle: isEmpty ? FontStyle.italic : FontStyle.normal,
                   ),
                 ),
@@ -417,8 +433,7 @@ class SpecTile extends StatelessWidget {
   }
 }
 
-/// The gradient bar + label that prefixes every section on the detail and form
-/// pages — the `<h4>` with its 4×16 gradient `<span>` in Details.jsx.
+/// The simple text heading that prefixes every section - matching RP's clean style
 ///
 /// Distinct from [SectionHeading], which is the plain teal heading the menu
 /// and account screens use; both exist because the web styles them differently.
@@ -431,34 +446,14 @@ class SpecHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: padding ?? const EdgeInsets.only(top: 10, bottom: 6),
-      child: Row(
-        children: [
-          Container(
-            width: 4,
-            height: 16,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: AppColors.accentBarGradient,
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-              ),
-              borderRadius: BorderRadius.circular(3),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.2,
-                color: AppColors.ink,
-              ),
-            ),
-          ),
-        ],
+      padding: padding ?? const EdgeInsets.only(top: 10, bottom: 2),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: Colors.black,
+          fontWeight: FontWeight.bold,
+          fontSize: 16,
+        ),
       ),
     );
   }
