@@ -1341,53 +1341,8 @@ class _FullRegisterPageState extends State<FullRegisterPage> with SafeSetState<F
   /// The steps on a line, staying at the top while the step scrolls, with
   /// where the member is and how much of the form is filled.
   Widget _steps(RegState st, int step, int filled, int total) {
-    final n = st.s.sections.length;
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: RegTokens.surface,
-        border: Border(bottom: BorderSide(color: _line)),
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: RegTokens.contentWidth),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              RegStepBar(
-                titles: [for (final s in st.s.sections) s.title],
-                current: step,
-                done: [for (var i = 0; i < n; i++) _stepDone(st, i)],
-                bad: [for (var i = 0; i < n; i++) _stepBad(st, i)],
-                onTap: _goStep,
-              ),
-              const SizedBox(height: 2),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Row(children: [
-                  Text('Step ${step + 1} of $n',
-                      style: const TextStyle(color: _ink, fontSize: 14, fontWeight: FontWeight.w600)),
-                  const Spacer(),
-                  if (st.made)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                      margin: const EdgeInsets.only(right: 10),
-                      decoration: BoxDecoration(color: _soft, borderRadius: BorderRadius.circular(14)),
-                      child: Text(st.profileId,
-                          style: const TextStyle(color: _green, fontWeight: FontWeight.w700, fontSize: 13)),
-                    ),
-                  Flexible(
-                    child: Text('$filled of $total filled',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: _mute, fontSize: 13.5, fontWeight: FontWeight.w500)),
-                  ),
-                ]),
-              ),
-            ]),
-          ),
-        ),
-      ),
-    );
+    // Hidden: step indicators removed (user request 2026-12-19)
+    return const SizedBox.shrink();
   }
 
   /// A circle tapped: that step, whichever it is (no step is locked - user,

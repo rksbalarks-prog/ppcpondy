@@ -1464,76 +1464,99 @@ Pondy Property Team'''));
   /// inline under the price and the photo request on the empty gallery, and
   /// both now live in those places.
   Widget _actionGrid() {
-    final actions = <({IconData icon, String label, bool done, VoidCallback tap})>[
-      (
-        icon: Icons.thumb_up_alt_outlined,
-        label: _interestSent ? 'Interest Sent' : 'Send Your Interest',
-        done: _interestSent,
-        tap: _sendInterest,
-      ),
-      (
-        icon: Icons.sell_outlined,
-        label: _soldOutReported ? 'Sold Out Reported' : 'Report Sold Out',
-        done: _soldOutReported,
-        tap: _reportSoldOut,
-      ),
-      (
-        icon: Icons.flag_outlined,
-        label: _propertyReported ? 'Property Reported' : 'Report Property',
-        done: _propertyReported,
-        tap: _reportProperty,
-      ),
-      (
-        icon: Icons.support_agent,
-        label: _helpRequested ? 'Help Requested' : 'Need Help',
-        done: _helpRequested,
-        tap: _needHelp,
-      ),
-    ];
-
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 16, 10, 0),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
         children: [
-          for (final a in actions)
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
-                child: Material(
-                  color: a.done ? const Color(0xFFF7F2F4) : Colors.white,
-                  borderRadius: BorderRadius.circular(6),
-                  elevation: 2,
-                  shadowColor: const Color(0x33000000),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(6),
-                    onTap: a.tap,
-                    child: SizedBox(
-                      height: 80,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(a.icon, size: 30, color: AppColors.teal),
-                          const SizedBox(height: 6),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 2),
-                            child: Text(
-                              a.label,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                height: 1.15,
-                                color: AppColors.textMuted,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+          // Row 1: Send Interest & Report Sold Out
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _sendInterest,
+                  icon: const Icon(Icons.thumb_up_alt_outlined, size: 18),
+                  label: Text(
+                    _interestSent ? 'Interest Sent' : 'Send Your Interest',
+                    style: const TextStyle(fontSize: 13),
+                    textAlign: TextAlign.center,
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _interestSent ? Colors.orange : Colors.green,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
                     ),
                   ),
                 ),
               ),
-            ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _reportSoldOut,
+                  icon: const Icon(Icons.sell_outlined, size: 18),
+                  label: Text(
+                    _soldOutReported ? 'Sold Out Reported' : 'Report Sold Out',
+                    style: const TextStyle(fontSize: 13),
+                    textAlign: TextAlign.center,
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _soldOutReported ? Colors.grey : Colors.orange,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          // Row 2: Report Property & Need Help
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _reportProperty,
+                  icon: const Icon(Icons.flag_outlined, size: 18),
+                  label: Text(
+                    _propertyReported ? 'Property Reported' : 'Report Property',
+                    style: const TextStyle(fontSize: 13),
+                    textAlign: TextAlign.center,
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _propertyReported ? Colors.grey : Colors.red,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _needHelp,
+                  icon: const Icon(Icons.support_agent, size: 18),
+                  label: Text(
+                    _helpRequested ? 'Help Requested' : 'Need Help',
+                    style: const TextStyle(fontSize: 13),
+                    textAlign: TextAlign.center,
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _helpRequested ? Colors.grey : Colors.purple,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
