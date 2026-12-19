@@ -3,7 +3,7 @@
 // This reads such a text and says which approved template carries the same news, with
 // its values - so templates can be switched on WITHOUT changing or releasing the
 // website or the app. Anything it cannot read confidently -> null, and the message
-// goes by OneMsg exactly as before.
+// is not sent (SmartGrowth templates are the only way out).
 
 const { classify, last10 } = require('../WhatsAppActivity/classify');
 const { BY_KEY } = require('./templates');

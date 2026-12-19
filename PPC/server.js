@@ -34,12 +34,11 @@ const AccountDeletionRouter = require('./user/AccountDeletionRouter');
 const HotClientsRouter = require('./HotClients/HotClientsRouter');
 const WhatsAppActivityRouter = require('./WhatsAppActivity/WhatsAppActivityRouter');
 const WhatsAppBotRouter = require('./WhatsAppBot/WhatsAppBotRouter');
+// WhatsApp Sale: Seller / Buyer on the shared Rent Pondy / Pondy Property / Pondy Job number
+// (bot API /wa-sale/*, /wa-pay, /wa-photos, /user/role). See WhatsAppSale/index.js.
+const whatsAppSale = require('./WhatsAppSale');
 const WhatsAppTemplatesRouter = require('./WhatsAppTemplates/WhatsAppTemplatesRouter');
 const whatsAppBot = require('./WhatsAppBot/schedule');
-// SmartGrowth WhatsApp panel ported from Rent Pondy / PM_Matri_Admin — own sg_* collections + /sg/* routes.
-const smartGrowth = require('./SmartGrowth');
-// YouTube panel ported from Rent Pondy / PM_Matri_Admin — own yt_* collections + /yt/* routes.
-const youtube = require('./Youtube');
 const BuyerAssistanceRouter = require('./BuyerAssistance/BuyerAssistanceRouter');
 const PhotoRequestRouter = require('./Photo/PhotoRequestRouter');
 const ProfileRouter = require('./MyProfile/ProfileRouter');
@@ -96,6 +95,9 @@ const dataAddedMail = require('./DataAddedMail');   // monthly Data Added summar
 const adminReportMail = require('./AdminReportMail'); // daily Admin Report PDF
 const adminExcelMail = require('./AdminExcelMail');   // daily Admin Detail xlsx
 const autoExpire = require('./AutoExpire');           // nightly auto-expire (own collections + /auto-expire/* routes)
+const youtube = require('./Youtube'); // YouTube panel: /yt/* (connect, channel, videos, comments)
+const cron = require('node-cron');
+const youtubeAuto = require('./Youtube/autoEngine'); // YouTube auto Shorts engine
 
 const app = express();
 const PORT = process.env.PORT || 5006;
@@ -533,15 +535,16 @@ app.use("/PPC", DetailRouter);
 app.use("/PPC", OfferRouter);
 app.use('/PPC', DataRouter);
 app.use('/PPC', UserRouter);
+app.use('/PPC', require('./UserHistory/UserHistoryRouter')); // admin Login(OTP) report: History button (16 Dec 2026)
 app.use('/PPC', AccountDeletionRouter);
 app.use('/PPC', HotClientsRouter);
 app.use('/PPC', WhatsAppActivityRouter);
 app.use('/PPC', WhatsAppBotRouter); // WhatsApp Buyer / Seller forms bot: /wa-bot/*
-app.use('/PPC', WhatsAppTemplatesRouter); // WhatsApp templates (Meta-approved): /wa-templates/*
-app.use('/PPC', smartGrowth); // SmartGrowth WhatsApp panel: /sg/* (Chats, Send, Templates, Action Messages, ...)
-app.use('/PPC', require('./WhatsAppAi')); // WhatsApp AI Agent page -> the shared agent on rentpondy-api /sg/ai/* (key WA_SALE_KEY, 15 Dec 2026)
+app.use('/PPC', whatsAppSale);       // WhatsApp Sale (shared number): /wa-sale/*, /wa-pay/*, /wa-photos/*, /user/role
 app.use('/PPC', require('./PlatformConfig/PlatformConfigRouter').router); // City Settings: /platform-config (Chennai on/off, 10 Dec 2026)
-app.use('/PPC', youtube); // YouTube panel: /yt/* (connect, channel, videos, comments)
+app.use('/PPC', require('./SmartGrowth')); // SmartGrowth WhatsApp panel: /sg/* (admin; sends nothing by itself, scheduler not started) 14 Dec 2026
+app.use('/PPC', require('./WhatsAppAi')); // WhatsApp AI Agent page -> the shared agent on rentpondy-api /sg/ai/* (key WA_SALE_KEY, 15 Dec 2026)
+app.use('/PPC', WhatsAppTemplatesRouter); // WhatsApp templates (Meta-approved): /wa-templates/*
 app.use('/PPC', require('./PondyHub').router); // Pondy Pass shared login: /hub/sso, /hub/config, /hub/direct-ticket, /hub/admin/*
 app.use('/PPC', BuyerAssistanceRouter);
 app.use('/PPC', PhotoRequestRouter);
@@ -598,6 +601,7 @@ app.use('/PPC', dataAddedMail.router);
 app.use('/PPC', adminReportMail.router);
 app.use('/PPC', adminExcelMail.router);
 app.use('/PPC', autoExpire.router); // Auto-expire: /auto-expire/status, /preview, /run-now, /mode
+app.use('/PPC', youtube); // YouTube: /yt/* (connect, channel, videos, comments)
 // 15 Dec 2026: routes the website/admin/app call that were missing (all read-only
 // over existing collections; own flag collections). BEFORE SingleSendRouter.
 app.use('/PPC', require('./UserCall/UserCallRouter')); // /user-call/*, /get-all-user-call
@@ -633,8 +637,16 @@ app.listen(PORT, () => {
   autoExpire.start();
   // WhatsApp Buyer / Seller bot: polls SmartGrowth every minute while switched on in the admin.
   whatsAppBot.start();
-  // SmartGrowth Autobot / Action-message scheduler. Asleep unless env SMARTGROWTH_RUNNER=1.
-  smartGrowth.scheduler.start();
+  // SmartGrowth Autobot / Action-message scheduler (15 Dec 2026). Asleep unless env SMARTGROWTH_RUNNER=1;
+  // even armed, nothing goes out unless the admin switches (Action Messages / Reminder / Autobot) are on.
+  require('./SmartGrowth').scheduler.start();
+  // YouTube auto-publish tick (every 5 min). Dormant unless YT_AUTO_CRON=1; even
+  // when scheduled, NOTHING posts unless the admin switches (autoOn+shortsOn) are
+  // on AND a channel is connected. See Youtube/autoEngine.js.
+  if (process.env.YT_AUTO_CRON === '1') {
+    cron.schedule('*/5 * * * *', () => { youtubeAuto.run(false).catch((e) => console.error('[yt-auto]', e.message)); });
+    console.log('[yt-auto] 5-min auto-publish cron scheduled (switches still control posting)');
+  }
 });
 
 

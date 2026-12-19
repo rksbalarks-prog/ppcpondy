@@ -1,4 +1,4 @@
-// One row per WhatsApp message sent through POST /send-message (OneMsg).
+// One row per WhatsApp message sent through POST /send-message (SmartGrowth templates).
 // OTP codes are masked before saving — see classify.js.
 const mongoose = require('mongoose');
 

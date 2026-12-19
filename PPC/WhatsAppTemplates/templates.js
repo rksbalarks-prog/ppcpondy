@@ -34,11 +34,12 @@ const TEMPLATES = [
     key: 'login_otp', name: 'pp_login_otp', category: 'AUTHENTICATION', language: 'en', audience: 'account', source: 'send-message',
     label: 'Login OTP', when: 'Login / sign-up OTP (Meta writes the wording and the Copy code button itself)',
     body: '{{1}} is your verification code. For your security, do not share this code.', example: ['482913'],
-    defaultOn: false, note: 'Test on a test number first: if SmartGrowth cannot fill the Copy code button, the OTP goes by OneMsg as now.',
+    defaultOn: false, note: 'Not used: the login code goes by SMS.',
   },
   T('login_success', {
+    name: 'pp_login_alert', // pp_login_success was rejected by Meta (18 Dec 2026)
     audience: 'account', source: 'send-message', label: 'Login successful', when: 'After a successful login',
-    body: 'Login successful on your Pondy Properties account for the number ending {{1}} on {{2}}. If this was not you, please call us on ' + SUPPORT + '.',
+    body: 'Your Pondy Properties account (number ending {{1}}) was logged in on {{2}}. If this was not you, please call us on ' + SUPPORT + '.',
     example: ['3210', '25 Nov 2026, 10:30 AM'],
   }),
   T('login_failed', {

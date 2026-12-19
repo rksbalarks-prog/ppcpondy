@@ -3,7 +3,7 @@
 const WhatsAppLog = require('./WhatsAppLogModel');
 const { classify, last10 } = require('./classify');
 
-// OneMsg answers HTTP 200 even for some rejections; treat explicit failure flags as failed.
+// A provider can answer HTTP 200 for a rejection; treat explicit failure flags as failed.
 function providerFailed(data) {
   if (!data || typeof data !== 'object') return '';
   if (data.success === false || data.status === false) return data.message || data.error || 'Rejected by provider';
